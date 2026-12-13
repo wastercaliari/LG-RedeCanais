@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 BASE_URL = os.environ.get("REDECANAIS_URL", "https://www.redecanais.bi").rstrip("/")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_PATH = os.path.join(ROOT, "app", "data", "catalogo.json")
+OUT_PATH = os.path.join(ROOT, "catalog", "catalogo.json")
 
 WEBRIDGE_SCRIPTS = r"D:\IA Projects\Antigravity Projects\Webridge\skills\webridge\scripts"
 if os.path.isdir(WEBRIDGE_SCRIPTS) and WEBRIDGE_SCRIPTS not in sys.path:
@@ -207,8 +207,26 @@ def main():
         "updatedAt": datetime.now(timezone.utc).isoformat(),
         "source": BASE_URL,
         "categories": categories_meta,
+        "genres": previous_genres,
         "items": all_items,
     }
+    # Preserva dados ja conhecidos (o mapa completo traz so titulo/link; o resto vem do TMDB e da coleta no navegador).
+    keep = ("poster", "added", "genres", "year", "description")
+    previous_genres = []
+    try:
+        with open(OUT_PATH, encoding="utf-8") as f:
+            old = json.load(f)
+        previous_genres = old.get("genres", [])
+        known = {i["id"]: i for i in old.get("items", [])}
+        for it in all_items:
+            prev = known.get(it["id"])
+            if prev:
+                for k in keep:
+                    if prev.get(k) and not it.get(k):
+                        it[k] = prev[k]
+    except (OSError, ValueError):
+        pass
+
     # Protecao: nunca sobrescrever um catalogo bom por um vazio/muito menor (site bloqueou, mudou o layout etc.)
     previous = 0
     try:
@@ -222,9 +240,6 @@ def main():
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    js_path = os.path.join(os.path.dirname(OUT_PATH), "catalogo.js")
-    with open(js_path, "w", encoding="utf-8") as f:
-        f.write("window.CATALOG_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(f"Catalogo salvo: {len(all_items)} itens no total.")
 
 

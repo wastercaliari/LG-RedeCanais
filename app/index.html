@@ -4,51 +4,73 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
   <title>Minha Home TV</title>
+  <!-- Fontes do design (Stitch). Se a TV estiver offline, cai nas fontes do sistema. -->
+  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="screen">
+  <main class="screen" id="screen">
+
+    <!-- Topo: marca, dica do controle, data e relógio -->
     <header class="topbar">
-      <div>
-        <h1 class="brand">Minha Home TV</h1>
+      <div class="topbar-left">
+        <div class="brand-row">
+          <h1 class="brand">Minha Home TV</h1>
+          <span class="pill pill-blue">STREAMING</span>
+        </div>
         <p id="status-msg" class="subtitle">Carregando catálogo...</p>
       </div>
       <div class="topbar-right">
         <span id="catalog-meta" class="meta"></span>
-        <div id="clock" class="clock">--:--</div>
+        <div class="clock-box">
+          <time id="clock" class="clock">--:--</time>
+          <span id="date" class="clock-date"></span>
+        </div>
       </div>
     </header>
 
-    <section class="section">
-      <h2 class="section-title">Meus Aplicativos</h2>
+    <!-- Meus Aplicativos -->
+    <section class="section" aria-label="Meus Aplicativos">
+      <h2 class="section-label">Meus Aplicativos</h2>
       <div id="app-grid" class="apps-row"></div>
     </section>
 
-    <section class="section catalog-section">
+    <!-- Destaques -->
+    <section class="hero-row" aria-label="Destaques">
+      <article id="hero-main" class="hero hero-main"></article>
+      <article id="hero-side" class="hero hero-side"></article>
+    </section>
+
+    <!-- Catálogo -->
+    <section class="section catalog-section" aria-label="Catálogo por categorias">
       <div class="catalog-header">
         <h2 class="section-title">Catálogo</h2>
-        <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar título no catálogo..." />
-        <div id="cat-tabs" class="tabs"></div>
+        <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar título..." />
       </div>
+      <div id="cat-tabs" class="tabs" role="tablist"></div>
+      <div id="genre-chips" class="chips" aria-label="Gêneros"></div>
       <div id="catalog-grid" class="catalog-grid"></div>
-      <div class="load-more-wrap">
-        <button id="btn-load-more" class="btn-secondary focusable hidden">Carregar mais</button>
-      </div>
+      <div id="load-status" class="load-status"></div>
     </section>
+    <footer class="credits">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Capas, descrições e gêneros: themoviedb.org.</footer>
   </main>
+
+  <!-- Aviso rápido -->
+  <div id="toast" class="toast hidden" role="status"><span id="toast-text"></span></div>
 
   <!-- Modal de Episódios -->
   <div id="episode-modal" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header">
         <img id="modal-poster" class="modal-poster" src="" alt="" />
-        <div>
-          <span id="modal-cat" class="badge"></span>
-          <h2 id="modal-title"></h2>
+        <div class="modal-head-text">
+          <span id="modal-cat" class="pill pill-blue"></span>
+          <h2 id="modal-title" class="modal-title"></h2>
           <p id="modal-subtitle" class="subtitle"></p>
+          <p id="modal-desc" class="modal-desc"></p>
           <div class="modal-actions">
-            <button id="btn-open-browser" class="btn-secondary focusable">Abrir página no Navegador</button>
-            <button id="btn-close-modal" class="btn-secondary focusable">Voltar (ESC)</button>
+            <button id="btn-open-browser" class="btn btn-primary focusable">Abrir página no Navegador</button>
+            <button id="btn-close-modal" class="btn focusable">Voltar</button>
           </div>
         </div>
       </div>
@@ -56,24 +78,23 @@
     </div>
   </div>
 
-  <!-- Player de Vídeo Tela Cheia com Autoplay -->
+  <!-- Player de vídeo em tela cheia com troca automática de episódio -->
   <div id="player-overlay" class="overlay player-overlay hidden">
     <video id="tv-video" controls autoplay playsinline></video>
     <div id="player-hud" class="player-hud">
       <div id="player-title" class="player-title"></div>
       <div class="player-buttons">
-        <button id="btn-prev-ep" class="btn-secondary focusable">Anterior</button>
-        <button id="btn-next-ep" class="btn-secondary focusable">Próximo</button>
-        <button id="btn-close-player" class="btn-secondary focusable">Fechar</button>
+        <button id="btn-prev-ep" class="btn focusable">Anterior</button>
+        <button id="btn-next-ep" class="btn focusable">Próximo</button>
+        <button id="btn-close-player" class="btn focusable">Fechar</button>
       </div>
     </div>
     <div id="upnext-banner" class="upnext-banner hidden">
       <span id="upnext-text"></span>
-      <button id="btn-cancel-upnext" class="btn-secondary focusable">Cancelar</button>
+      <button id="btn-cancel-upnext" class="btn focusable">Cancelar</button>
     </div>
   </div>
 
-  <script src="data/catalogo.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

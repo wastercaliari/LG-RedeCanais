@@ -1,34 +1,176 @@
-// Se hospedar o catalogo.json no GitHub Pages/Vercel, cole a URL aqui (ex: "https://seuuser.github.io/seu-repo/catalogo.json")
-var CATALOG_URL = "data/catalogo.json";
+// Minha Home TV — lógica da tela inicial.
+// Escrito em ES5 (var/function) para rodar no navegador das TVs webOS.
+//
+// Os dados NÃO vêm de um catálogo único: o app carrega só um índice pequeno (data/index.js) e busca as listas,
+// os detalhes e a busca em arquivos pequenos, sob demanda, conforme o usuário navega e rola a tela.
+// Para servir esses arquivos de um site (ex.: GitHub Pages), troque DATA_BASE pela URL da pasta "data/".
+
+var PAGES_URL = "https://wastercaliari.github.io/LG-RedeCanais/";
+// Para testar outra origem (ex.: pasta local): index.html?data=../site/
+var DATA_BASE = (function () {
+  var m = location.search.match(/[?&]data=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : PAGES_URL;
+})();
+var DATA_VER = ""; // preenchido com o numero da versao do indice (evita cache velho)
+var TMDB_IMG = "https://image.tmdb.org/t/p/w342";
+var SITE = "https://www.redecanais.bi";
 
 var APPS = [
-  { id: "com.instantbits.cast.webvideo", name: "Web Video Caster", color: "#ea580c" },
-  { id: "youtube.leanback.v4", name: "YouTube", color: "#dc2626" },
-  { id: "netflix", name: "Netflix", color: "#b91c1c" },
-  { id: "amazon", name: "Prime Video", color: "#0284c7" },
-  { id: "com.disney.disneyplus-prod", name: "Disney+", color: "#1d4ed8" },
-  { id: "com.webos.app.browser", name: "Navegador", color: "#2563eb" },
-  { id: "com.palm.app.settings", name: "Configurações", color: "#475569" }
+  { id: "com.instantbits.cast.webvideo", name: "Web Video Caster", color: "#f97316" },
+  { id: "youtube.leanback.v4", name: "YouTube", color: "#ef4444" },
+  { id: "netflix", name: "Netflix", color: "#ef4444" },
+  { id: "amazon", name: "Prime Video", color: "#06b6d4" },
+  { id: "com.disney.disneyplus-prod", name: "Disney+", color: "#6366f1" },
+  { id: "com.webos.app.browser", name: "Navegador", color: "#60a5fa" },
+  { id: "com.palm.app.settings", name: "Configurações", color: "#64748b" }
 ];
 
-var catalogData = { categories: [], items: [] };
+var FAV_TAB = "__fav";
+var STOP_WORDS = ["de", "do", "da", "dos", "das", "o", "a", "os", "as", "e", "em", "um", "uma", "no", "na", "para", "com", "the", "of", "and", "to", "in", "on"];
+var DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+var MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+var INDEX = null;
+var catLabels = {};
+var SHOW = 18;                 // quantos títulos aparecem por vez
 var activeCategory = "filmes";
+var activeGenre = "";
 var searchQuery = "";
-var visibleLimit = 48;
+var listState = null;          // lista atual (ver openList)
 var currentPlaylist = [];
 var currentEpIndex = 0;
 var upNextTimer = null;
+var returnFocusEl = null;
+var toastTimer = null;
+var searchTimer = null;
+var heroMainItem = null;
+var heroFavBtn = null;
+
+/* ------------------------------------------------------------------ utilidades */
+
+function $(id) { return document.getElementById(id); }
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+function hash(str) {
+  var h = 0;
+  for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 100000;
+  return h;
+}
+
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+function load(key, fallback) {
+  try {
+    var raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) { return fallback; }
+}
+
+function showToast(msg) {
+  $("toast-text").textContent = msg;
+  $("toast").classList.remove("hidden");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { $("toast").classList.add("hidden"); }, 2600);
+}
+
+function setStatus(msg) { $("status-msg").textContent = msg; }
+
+// minúsculas, sem acento, só letras/números separados por espaço
+function norm(s) {
+  s = String(s).toLowerCase();
+  if (s.normalize) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  return s.replace(/[^a-z0-9]+/g, " ").replace(/^\s+|\s+$/g, "");
+}
+
+function svgIcon(path) {
+  var ns = "http://www.w3.org/2000/svg";
+  var s = document.createElementNS(ns, "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  var p = document.createElementNS(ns, "path");
+  p.setAttribute("d", path);
+  s.appendChild(p);
+  return s;
+}
+var ICON_PLAY = "M8 5v14l11-7z";
+var ICON_ADD = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z";
+var ICON_CHECK = "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z";
+
+/* ------------------------------------------------------------------ títulos (registros compactos) */
+
+// Registro: [id, titulo, capa, ano, adicionado, audio, qualidade, serie, categoria]
+function fromRec(r) {
+  var poster = r[2] ? (r[2].charAt(0) === "/" ? TMDB_IMG + r[2] : r[2]) : "";
+  return {
+    id: r[0], title: r[1], poster: poster, year: r[3], added: r[4],
+    audio: r[5], quality: r[6], isSeries: !!r[7], category: r[8],
+    categoryLabel: catLabels[r[8]] || r[8], _rec: r
+  };
+}
+
+function view(item) {
+  if (item._v) return item._v;
+  var v = { clean: item.title, addedText: "" };
+  if (item.added) {
+    var ad = new Date(item.added * 1000);
+    v.addedText = pad2(ad.getDate()) + "/" + pad2(ad.getMonth() + 1) + "/" + ad.getFullYear();
+  }
+  v.badge = item.audio || item.quality || (item.isSeries ? "SÉRIE" : "");
+  v.badgeBlue = !!item.audio;
+  var parts = [item.categoryLabel];
+  if (item.year) parts.push(item.year);
+  if (item.quality && item.audio) parts.push(item.quality);
+  v.meta = parts.join(" · ");
+  item._v = v;
+  return v;
+}
+
+function bigPoster(url, size) {
+  return url ? url.replace("/w342/", "/" + size + "/") : "";
+}
+
+/* ------------------------------------------------------------------ carga de arquivos de dados sob demanda */
+
+var dataDone = {};
+var dataWait = {};
+
+window.__L = function (key, rows) { dataDone["l:" + key] = rows; };
+window.__S = function (pre, rows) { dataDone["s:" + pre] = rows; };
+
+function loadData(name, src, cb) {
+  if (dataDone.hasOwnProperty(name)) { cb(dataDone[name]); return; }
+  if (dataWait[name]) { dataWait[name].push(cb); return; }
+  dataWait[name] = [cb];
+  var sc = document.createElement("script");
+  function finish() {
+    if (!dataDone.hasOwnProperty(name)) dataDone[name] = name.charAt(0) === "d" ? true : [];
+    var waiting = dataWait[name];
+    delete dataWait[name];
+    if (sc.parentNode) sc.parentNode.removeChild(sc);
+    waiting.forEach(function (f) { f(dataDone[name]); });
+  }
+  sc.onload = finish;
+  sc.onerror = finish; // arquivo inexistente: segue como vazio
+  sc.src = DATA_BASE + src + (DATA_VER ? "?v=" + DATA_VER : "");
+  document.head.appendChild(sc);
+}
+
+/* ------------------------------------------------------------------ relógio */
 
 function updateClock() {
   var now = new Date();
-  var h = String(now.getHours()).padStart(2, "0");
-  var m = String(now.getMinutes()).padStart(2, "0");
-  document.getElementById("clock").textContent = h + ":" + m;
+  $("clock").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+  $("date").textContent = DAYS[now.getDay()] + ", " + now.getDate() + " " + MONTHS[now.getMonth()];
 }
 
-function setStatus(msg) {
-  document.getElementById("status-msg").textContent = msg;
-}
+/* ------------------------------------------------------------------ luna / apps */
 
 function lunaCall(uri, params, callback) {
   if (typeof PalmServiceBridge === "undefined") {
@@ -50,12 +192,13 @@ function launchApp(app, targetUrl) {
   var params = { id: app.id };
   if (targetUrl) params.params = { target: targetUrl };
 
-  if (typeof PalmServiceBridge === "undefined" && targetUrl) {
-    window.open(targetUrl, "_blank");
+  if (typeof PalmServiceBridge === "undefined") {
+    showToast("Abrindo " + app.name + "...");
+    if (targetUrl) window.open(targetUrl, "_blank");
     return;
   }
 
-  setStatus("Abrindo " + app.name + "...");
+  showToast("Abrindo " + app.name + "...");
   lunaCall("luna://com.webos.applicationManager/launch", params, function (res) {
     if (!res || !res.returnValue) {
       setStatus("Não foi possível abrir " + app.name + " (" + (res && res.errorText ? res.errorText : "erro") + ")");
@@ -64,134 +207,442 @@ function launchApp(app, targetUrl) {
 }
 
 function renderApps() {
-  var row = document.getElementById("app-grid");
+  var row = $("app-grid");
   row.innerHTML = "";
   APPS.forEach(function (app) {
-    var btn = document.createElement("button");
-    btn.className = "app-card focusable";
-    btn.textContent = app.name;
-    btn.style.borderTop = "5px solid " + app.color;
-    btn.addEventListener("click", function () {
-      launchApp(app);
-    });
+    var btn = el("button", "app-card focusable", app.name);
+    btn.style.setProperty("--app-color", app.color);
+    btn.addEventListener("click", function () { launchApp(app); });
     row.appendChild(btn);
   });
 }
 
-function renderTabs() {
-  var tabs = document.getElementById("cat-tabs");
-  tabs.innerHTML = "";
-  catalogData.categories.forEach(function (cat) {
-    var btn = document.createElement("button");
-    btn.className = "tab-btn focusable" + (cat.id === activeCategory ? " active" : "");
-    btn.textContent = cat.label + " (" + cat.count + ")";
-    btn.addEventListener("click", function () {
-      activeCategory = cat.id;
-      visibleLimit = 48;
-      renderTabs();
-      renderCatalogGrid();
-    });
-    tabs.appendChild(btn);
+/* ------------------------------------------------------------------ Minha Lista / histórico (guardados na TV) */
+
+function getFavs() { return load("mht_favs2", []); }
+function isFav(id) {
+  var f = getFavs();
+  for (var i = 0; i < f.length; i++) if (f[i][0] === id) return true;
+  return false;
+}
+
+function toggleFav(item) {
+  var favs = getFavs(), found = -1;
+  for (var i = 0; i < favs.length; i++) if (favs[i][0] === item.id) found = i;
+  if (found === -1) {
+    favs.unshift(item._rec);
+    showToast("Adicionado à Minha Lista: " + item.title);
+  } else {
+    favs.splice(found, 1);
+    showToast("Removido da Minha Lista: " + item.title);
+  }
+  store("mht_favs2", favs);
+  renderTabs();
+  if (activeCategory === FAV_TAB && !searchQuery) openCurrentList();
+  updateHeroFavButton();
+  return found === -1;
+}
+
+function setLast(item) { store("mht_last2", item._rec); }
+function getLast() { var r = load("mht_last2", null); return r ? fromRec(r) : null; }
+
+/* ------------------------------------------------------------------ destaques */
+
+function buildHero(container, item, opts) {
+  container.innerHTML = "";
+  if (!item) {
+    container.appendChild(el("div", "hero-content")).appendChild(el("h2", "hero-title", "Sem destaques ainda"));
+    return;
+  }
+  var v = view(item);
+  var bg = el("div", "hero-bg");
+  bg.style.backgroundImage = "url(" + item.poster + ")";
+  container.appendChild(bg);
+  container.appendChild(el("div", "hero-shade"));
+  if (opts.wide) container.appendChild(el("div", "hero-shade-x"));
+
+  var poster = el("img", "hero-poster");
+  poster.src = bigPoster(item.poster, "w500");
+  poster.alt = "";
+  container.appendChild(poster);
+
+  var content = el("div", "hero-content");
+  var tags = el("div", "hero-tags");
+  tags.appendChild(el("span", "pill " + opts.pillClass, opts.tag));
+  tags.appendChild(el("span", "hero-tag-meta", v.meta));
+  content.appendChild(tags);
+  content.appendChild(el("h2", "hero-title", item.title));
+  content.appendChild(el("p", "hero-desc", opts.desc(item, v)));
+
+  var actions = el("div", "hero-actions");
+  var play = el("button", "btn btn-primary focusable");
+  play.appendChild(svgIcon(ICON_PLAY));
+  play.appendChild(document.createTextNode(opts.playLabel));
+  play.addEventListener("click", function () { onMediaSelect(item); });
+  actions.appendChild(play);
+
+  if (opts.fav) {
+    var fav = el("button", "btn focusable");
+    fav.addEventListener("click", function () { toggleFav(item); });
+    actions.appendChild(fav);
+    heroFavBtn = fav;
+    updateHeroFavButton();
+  }
+  content.appendChild(actions);
+  container.appendChild(content);
+}
+
+function updateHeroFavButton() {
+  if (!heroFavBtn || !heroMainItem) return;
+  var on = isFav(heroMainItem.id);
+  heroFavBtn.innerHTML = "";
+  heroFavBtn.appendChild(svgIcon(on ? ICON_CHECK : ICON_ADD));
+  heroFavBtn.appendChild(document.createTextNode(on ? "Na Minha Lista" : "Minha Lista"));
+}
+
+function renderHeroes() {
+  var hero = INDEX.hero || {};
+  heroMainItem = hero.main ? fromRec(hero.main) : null;
+
+  buildHero($("hero-main"), heroMainItem, {
+    wide: true,
+    tag: "EM DESTAQUE",
+    pillClass: "pill-accent",
+    playLabel: "Assistir Agora",
+    fav: true,
+    desc: function (item, v) {
+      return "Adicionado " + (v.addedText ? "em " + v.addedText : "recentemente") + ": o lançamento mais novo do catálogo." +
+        (item.audio === "DUB" ? " Dublado." : item.audio === "LEG" ? " Legendado." : "");
+    }
+  });
+
+  var last = getLast();
+  var sideList = hero.side || [];
+  var day = Math.floor(Date.now() / 86400000);
+  var sideItem = last && last.poster ? last : (sideList.length ? fromRec(sideList[day % sideList.length]) : null);
+  var isLast = !!(last && sideItem && sideItem.id === last.id);
+  buildHero($("hero-side"), sideItem, {
+    wide: false,
+    tag: isLast ? "CONTINUAR ASSISTINDO" : "SUGESTÃO DO DIA",
+    pillClass: "pill-blue",
+    playLabel: isLast ? "Retomar" : "Assistir",
+    fav: false,
+    desc: function () { return isLast ? "O último título que você abriu." : "Uma sugestão para hoje."; }
   });
 }
 
-function renderCatalogGrid() {
-  var grid = document.getElementById("catalog-grid");
-  grid.innerHTML = "";
-  var q = searchQuery.trim().toLowerCase();
-  var filtered = catalogData.items.filter(function (item) {
-    if (q) return item.title.toLowerCase().indexOf(q) !== -1;
-    return item.category === activeCategory;
-  });
+/* ------------------------------------------------------------------ abas, gêneros e listas */
 
-  var slice = filtered.slice(0, visibleLimit);
-  slice.forEach(function (item) {
-    var card = document.createElement("button");
-    card.className = "media-card focusable";
+function renderTabs() {
+  var tabs = $("cat-tabs");
+  tabs.innerHTML = "";
 
-    if (item.poster) {
-      var img = document.createElement("img");
-      img.className = "media-poster";
-      img.src = item.poster;
-      img.alt = item.title;
-      img.loading = "lazy";
-      card.appendChild(img);
-    } else {
-      var ph = document.createElement("div");
-      ph.className = "media-poster-fallback";
-      ph.textContent = item.categoryLabel || "Vídeo";
-      card.appendChild(ph);
-    }
-
-    var info = document.createElement("div");
-    info.className = "media-info";
-
-    var title = document.createElement("div");
-    title.className = "media-title";
-    title.textContent = item.title;
-    info.appendChild(title);
-
-    if (item.isSeries) {
-      var badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = item.episodes && item.episodes.length
-        ? item.episodes.length + " episódios"
-        : "Série / Lista";
-      info.appendChild(badge);
-    }
-
-    card.appendChild(info);
-    card.addEventListener("click", function () {
-      onMediaSelect(item);
+  function addTab(id, label) {
+    var btn = el("button", "tab-btn focusable" + (id === activeCategory && !searchQuery ? " active" : ""), label);
+    btn.setAttribute("role", "tab");
+    btn.addEventListener("click", function () {
+      activeCategory = id;
+      searchQuery = "";
+      $("search-input").value = "";
+      renderTabs();
+      openCurrentList();
+      var again = $("cat-tabs").querySelector(".tab-btn.active");
+      if (again) again.focus();
     });
-    grid.appendChild(card);
-  });
-
-  var btnMore = document.getElementById("btn-load-more");
-  if (filtered.length > visibleLimit) {
-    btnMore.classList.remove("hidden");
-    btnMore.textContent = "Carregar mais (" + slice.length + " de " + filtered.length + ")";
-  } else {
-    btnMore.classList.add("hidden");
+    tabs.appendChild(btn);
   }
+
+  INDEX.categories.forEach(function (cat) {
+    addTab(cat.id, cat.label + " (" + cat.count.toLocaleString("pt-BR") + ")");
+  });
+  addTab(FAV_TAB, "Minha Lista (" + getFavs().length + ")");
+  renderGenres();
+}
+
+/* Gêneros: chips de acesso rápido (combinam com a categoria ativa). */
+function renderGenres() {
+  var box = $("genre-chips");
+  box.innerHTML = "";
+  var counts = (INDEX.counts || {})[activeCategory];
+  if (!counts || searchQuery || activeCategory === FAV_TAB) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+
+  box.appendChild(el("span", "chips-label", "Gêneros"));
+  function addChip(id, label) {
+    var chip = el("button", "chip focusable" + (id === activeGenre ? " active" : ""), label);
+    chip.addEventListener("click", function () {
+      activeGenre = id;
+      renderGenres();
+      openCurrentList();
+      var again = $("genre-chips").querySelector(".chip.active");
+      if (again) again.focus();
+    });
+    box.appendChild(chip);
+  }
+  addChip("", "Todos");
+  (INDEX.genres || []).forEach(function (g) {
+    if (counts[g.id]) addChip(g.id, g.label + " (" + counts[g.id].toLocaleString("pt-BR") + ")");
+  });
+  if (activeGenre && !counts[activeGenre]) activeGenre = "";
+}
+
+/* Lista atual: { id, kind: "chunks"|"rows", key, total, rows, nextFile, shown, busy, ended } */
+var listSeq = 0;
+
+function openList(def) {
+  listState = {
+    id: ++listSeq, kind: def.kind, key: def.key || "", total: def.total || 0,
+    rows: def.rows || [], nextFile: 0, shown: 0, busy: false, ended: def.kind === "rows",
+    empty: def.empty || "Nada por aqui ainda."
+  };
+  $("catalog-grid").innerHTML = "";
+  $("load-status").textContent = "";
+  showMore();
+}
+
+function openCurrentList() {
+  if (searchQuery) { runSearch(searchQuery); return; }
+  if (activeCategory === FAV_TAB) {
+    openList({ kind: "rows", rows: getFavs(), empty: "Sua lista está vazia. Foque um título e aperte o botão amarelo (ou F no PC)." });
+    return;
+  }
+  var cat = null;
+  INDEX.categories.forEach(function (c) { if (c.id === activeCategory) cat = c; });
+  var counts = (INDEX.counts || {})[activeCategory] || {};
+  var total = activeGenre ? (counts[activeGenre] || 0) : (cat ? cat.count : 0);
+  openList({ kind: "chunks", key: activeCategory + (activeGenre ? "/" + activeGenre : ""), total: total });
+}
+
+function showMore() {
+  var L = listState;
+  if (!L || L.busy) return;
+  var want = L.shown + SHOW;
+
+  if (L.rows.length < want && !L.ended) {
+    // faltam registros: busca o próximo arquivo da lista
+    L.busy = true;
+    $("load-status").textContent = "Carregando...";
+    var n = L.nextFile;
+    loadData("l:" + L.key + "/" + n, "l/" + L.key + "/" + n + ".js", function (rows) {
+      if (listState !== L) return;
+      L.busy = false;
+      L.nextFile = n + 1;
+      L.rows = L.rows.concat(rows);
+      if (!rows.length || L.rows.length >= L.total) L.ended = true;
+      showMore();
+    });
+    return;
+  }
+
+  var end = Math.min(want, L.rows.length);
+  var grid = $("catalog-grid");
+  if (L.shown === 0 && !L.rows.length) {
+    grid.appendChild(el("div", "empty-msg", L.empty));
+  }
+  var frag = document.createDocumentFragment();
+  for (var i = L.shown; i < end; i++) frag.appendChild(makeCard(fromRec(L.rows[i])));
+  grid.appendChild(frag);
+  L.shown = end;
+
+  var more = L.shown < L.rows.length || !L.ended;
+  $("load-status").textContent = more ? "" : (L.rows.length > SHOW ? "Fim da lista · " + L.rows.length.toLocaleString("pt-BR") + " títulos" : "");
+  // se a tela ainda não enche (ex.: janela grande), puxa mais
+  setTimeout(maybeMore, 50);
+}
+
+function nearBottom() {
+  var h = document.documentElement.scrollHeight;
+  return window.innerHeight + (window.pageYOffset || document.documentElement.scrollTop || 0) > h - 900;
+}
+function maybeMore() {
+  if (listState && !listState.busy && nearBottom() && (listState.shown < listState.rows.length || !listState.ended)) showMore();
+}
+
+/* ------------------------------------------------------------------ cartões */
+
+function makeFallback(item) {
+  var h = hash(item.title) % 360;
+  var f = el("div", "media-fallback");
+  f.style.background = "linear-gradient(145deg, hsl(" + h + ",45%,24%) 0%, hsl(" + ((h + 40) % 360) + ",50%,9%) 100%)";
+  f.appendChild(el("span", "", item.title.charAt(0).toUpperCase()));
+  return f;
+}
+
+function makeCard(item) {
+  var v = view(item);
+  var cell = el("div", "cell");
+  var ratio = el("div", "cell-ratio");
+  var card = el("button", "media-card focusable");
+  card._item = item;
+
+  if (item.poster) {
+    var img = el("img", "media-poster");
+    img.src = item.poster;
+    img.alt = "";
+    img.onerror = function () { if (this.parentNode) this.parentNode.replaceChild(makeFallback(item), this); };
+    card.appendChild(img);
+  } else {
+    card.appendChild(makeFallback(item));
+  }
+  card.appendChild(el("div", "media-shade"));
+  if (v.badge) card.appendChild(el("span", "media-badge" + (v.badgeBlue ? " blue" : ""), v.badge));
+
+  var box = el("div", "media-info");
+  box.appendChild(el("div", "media-title", item.title));
+  box.appendChild(el("div", "media-meta", v.meta));
+  box.appendChild(el("div", "media-more", (isFav(item.id) ? "★ Na lista · " : "") + "OK abrir · Amarelo favoritar"));
+  card.appendChild(box);
+
+  card.addEventListener("click", function () { onMediaSelect(item); });
+  ratio.appendChild(card);
+  cell.appendChild(ratio);
+  return cell;
+}
+
+// Libera a memória das capas que ficaram muito longe da tela (listas longas em TVs com pouca RAM).
+var pruneTimer = null;
+function pruneImages() {
+  pruneTimer = null;
+  var cells = $("catalog-grid").children;
+  if (cells.length < 60) return;
+  var vh = window.innerHeight, margin = 2200;
+  for (var i = 0; i < cells.length; i++) {
+    var r = cells[i].getBoundingClientRect();
+    var img = cells[i].querySelector("img.media-poster");
+    if (!img) continue;
+    var far = r.bottom < -margin || r.top > vh + margin;
+    if (far && img.getAttribute("src")) { img.setAttribute("data-src", img.getAttribute("src")); img.removeAttribute("src"); }
+    else if (!far && !img.getAttribute("src") && img.getAttribute("data-src")) { img.setAttribute("src", img.getAttribute("data-src")); }
+  }
+}
+window.addEventListener("scroll", function () {
+  maybeMore();
+  if (!pruneTimer) pruneTimer = setTimeout(pruneImages, 250);
+});
+// rede de segurança: alguns navegadores de TV atrasam/perdem eventos de rolagem
+setInterval(function () { maybeMore(); if (!pruneTimer) pruneTimer = setTimeout(pruneImages, 250); }, 500);
+
+/* ------------------------------------------------------------------ busca (por prefixo de palavra) */
+
+function runSearch(q) {
+  var tokens = norm(q).split(" ").filter(Boolean);
+  var key = tokens.filter(function (t) { return t.length >= 2 && STOP_WORDS.indexOf(t) === -1; });
+  if (!key.length) key = tokens.filter(function (t) { return t.length >= 2; });
+  if (!key.length) {
+    openList({ kind: "rows", rows: [], empty: "Digite pelo menos 2 letras para buscar." });
+    return;
+  }
+  var longest = key.sort(function (a, b) { return b.length - a.length; })[0];
+  var pre = longest.slice(0, 2);
+  var my = ++listSeq;
+  $("catalog-grid").innerHTML = "";
+  $("load-status").textContent = "Buscando...";
+  loadData("s:" + pre, "s/" + pre + ".js", function (rows) {
+    if (my !== listSeq) return; // outra busca/lista começou
+    var found = rows.filter(function (r) {
+      if (!r._n) r._n = norm(r[1]);
+      for (var i = 0; i < tokens.length; i++) if (tokens[i].length >= 2 && r._n.indexOf(tokens[i]) === -1) return false;
+      return true;
+    });
+    openList({ kind: "rows", rows: found, empty: "Nenhum título encontrado para \"" + q + "\"." });
+  });
+}
+
+/* ------------------------------------------------------------------ detalhes, modal e player */
+
+function rememberFocus() {
+  returnFocusEl = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+}
+function restoreFocus() {
+  if (returnFocusEl && document.body.contains(returnFocusEl)) returnFocusEl.focus();
+  returnFocusEl = null;
+}
+
+// Link da página, descrição e episódios ficam em arquivos à parte (data/d/<2 primeiros caracteres do id>.js).
+function loadDetail(item, cb) {
+  if (item._detail) { cb(); return; }
+  loadData("d:" + item.id.slice(0, 2), "d/" + item.id.slice(0, 2) + ".js", function () {
+    var d = window.DET && window.DET[item.id];
+    item.pageUrl = d && d[0] ? SITE + d[0] : "";
+    item.description = d ? d[1] : "";
+    item.episodes = d ? d[2].map(function (e) { return { label: e[0], pageUrl: SITE + e[1], streamUrl: e[2] }; }) : [];
+    item._detail = true;
+    cb();
+  });
+}
+
+// Plano B: tenta ler a descrição direto da página do título (só funciona onde o site permitir).
+function fetchDescriptionLive(item, cb) {
+  if (typeof fetch !== "function" || !item.pageUrl || location.protocol === "file:") return cb(null);
+  var saved = load("mht_desc_" + item.id, null);
+  if (saved) return cb(saved);
+  var done = false;
+  function finish(v) { if (!done) { done = true; if (v) store("mht_desc_" + item.id, v); cb(v); } }
+  setTimeout(function () { finish(null); }, 8000);
+  fetch(item.pageUrl, { credentials: "omit" })
+    .then(function (r) { return r.text(); })
+    .then(function (html) {
+      var m = html.match(/"description":"((?:[^"\\]|\\.)*)"/);
+      try { finish(m ? JSON.parse('"' + m[1] + '"') : null); } catch (e) { finish(null); }
+    })
+    .catch(function () { finish(null); });
 }
 
 function onMediaSelect(item) {
-  if (item.isSeries && item.episodes && item.episodes.length > 0) {
-    openEpisodeModal(item);
-    return;
-  }
-  if (item.streamUrl) {
-    playPlaylist([{ title: item.title, streamUrl: item.streamUrl, pageUrl: item.pageUrl }], 0);
-  } else {
-    openEpisodeModal(item);
-  }
+  setLast(item);
+  rememberFocus();
+  loadDetail(item, function () {
+    if (item.isSeries && item.episodes && item.episodes.length > 0) {
+      openEpisodeModal(item);
+      return;
+    }
+    if (item.streamUrl) {
+      playPlaylist([{ title: item.title, streamUrl: item.streamUrl, pageUrl: item.pageUrl }], 0);
+    } else {
+      openEpisodeModal(item);
+    }
+  });
 }
 
 function openEpisodeModal(item) {
-  document.getElementById("modal-poster").src = item.poster || "";
-  document.getElementById("modal-cat").textContent = item.categoryLabel || item.category;
-  document.getElementById("modal-title").textContent = item.title;
-  document.getElementById("modal-subtitle").textContent =
-    item.episodes && item.episodes.length
-      ? "Selecione um episódio para iniciar (troca automática quando houver stream direto)."
-      : "Item sem stream direto extraído; clique abaixo para abrir no Navegador.";
+  var v = view(item);
+  $("modal-poster").src = item.poster || "";
+  $("modal-poster").style.visibility = item.poster ? "visible" : "hidden";
+  $("modal-cat").textContent = v.meta;
+  $("modal-title").textContent = item.title;
+  $("modal-subtitle").textContent =
+    (v.addedText ? "Adicionado em " + v.addedText + " · " : "") +
+    (item.episodes && item.episodes.length
+      ? "selecione um episódio para iniciar."
+      : "abra a página no Navegador para assistir.");
 
-  var btnBrowser = document.getElementById("btn-open-browser");
+  var descEl = $("modal-desc");
+  function showDesc(text) {
+    if ($("modal-title").textContent !== item.title) return; // o modal já mudou
+    if (text) { descEl.className = "modal-desc"; descEl.textContent = text; }
+    else { descEl.className = "modal-desc muted"; descEl.textContent = "Descrição ainda não disponível para este título."; }
+  }
+  if (item.description) {
+    showDesc(item.description);
+  } else {
+    descEl.className = "modal-desc muted";
+    descEl.textContent = "Carregando descrição...";
+    fetchDescriptionLive(item, showDesc);
+  }
+
+  var btnBrowser = $("btn-open-browser");
   btnBrowser.onclick = function () {
     launchApp({ id: "com.webos.app.browser", name: "Navegador" }, item.pageUrl);
   };
 
-  var list = document.getElementById("episode-list");
+  var list = $("episode-list");
   list.innerHTML = "";
   var eps = item.episodes || [];
   eps.forEach(function (ep, idx) {
-    var b = document.createElement("button");
-    b.className = "ep-btn focusable";
-    b.textContent = ep.label;
+    var b = el("button", "ep-btn focusable", ep.label);
     b.addEventListener("click", function () {
       if (ep.streamUrl) {
-        closeModal();
+        closeModal(true);
         playPlaylist(
           eps.map(function (e) {
             return { title: item.title + " — " + e.label, streamUrl: e.streamUrl, pageUrl: e.pageUrl };
@@ -205,13 +656,13 @@ function openEpisodeModal(item) {
     list.appendChild(b);
   });
 
-  document.getElementById("episode-modal").classList.remove("hidden");
-  var firstFocus = list.querySelector("button") || btnBrowser;
-  firstFocus.focus();
+  $("episode-modal").classList.remove("hidden");
+  (list.querySelector("button") || btnBrowser).focus();
 }
 
-function closeModal() {
-  document.getElementById("episode-modal").classList.add("hidden");
+function closeModal(keepFocus) {
+  $("episode-modal").classList.add("hidden");
+  if (!keepFocus) restoreFocus();
 }
 
 function playPlaylist(list, index) {
@@ -221,12 +672,12 @@ function playPlaylist(list, index) {
   if (!item || !item.streamUrl) return;
 
   cancelUpNext();
-  var overlay = document.getElementById("player-overlay");
-  var video = document.getElementById("tv-video");
-  document.getElementById("player-title").textContent = item.title;
-  overlay.classList.remove("hidden");
+  var video = $("tv-video");
+  $("player-title").textContent = item.title;
+  $("player-overlay").classList.remove("hidden");
   video.src = item.streamUrl;
   video.play().catch(function () {});
+  $("btn-close-player").focus();
 }
 
 function cancelUpNext() {
@@ -234,27 +685,27 @@ function cancelUpNext() {
     clearInterval(upNextTimer);
     upNextTimer = null;
   }
-  document.getElementById("upnext-banner").classList.add("hidden");
+  $("upnext-banner").classList.add("hidden");
 }
 
 function closePlayer() {
   cancelUpNext();
-  var video = document.getElementById("tv-video");
+  var video = $("tv-video");
   video.pause();
   video.removeAttribute("src");
   video.load();
-  document.getElementById("player-overlay").classList.add("hidden");
+  $("player-overlay").classList.add("hidden");
+  restoreFocus();
 }
 
-document.getElementById("tv-video").addEventListener("ended", function () {
+$("tv-video").addEventListener("ended", function () {
   if (currentEpIndex + 1 >= currentPlaylist.length) return;
   var nextItem = currentPlaylist[currentEpIndex + 1];
   if (!nextItem || !nextItem.streamUrl) return;
 
   var secs = 5;
-  var banner = document.getElementById("upnext-banner");
-  var txt = document.getElementById("upnext-text");
-  banner.classList.remove("hidden");
+  var txt = $("upnext-text");
+  $("upnext-banner").classList.remove("hidden");
   txt.textContent = "Próximo episódio em " + secs + "s: " + nextItem.title;
 
   upNextTimer = setInterval(function () {
@@ -267,87 +718,187 @@ document.getElementById("tv-video").addEventListener("ended", function () {
   }, 1000);
 });
 
-document.getElementById("btn-close-modal").addEventListener("click", closeModal);
-document.getElementById("btn-load-more").addEventListener("click", function () {
-  visibleLimit += 48;
-  renderCatalogGrid();
+$("btn-close-modal").addEventListener("click", function () { closeModal(); });
+$("search-input").addEventListener("input", function (e) {
+  var value = e.target.value;
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(function () {
+    searchQuery = value.replace(/^\s+|\s+$/g, "");
+    renderTabs();
+    openCurrentList();
+  }, 300);
 });
-document.getElementById("search-input").addEventListener("input", function (e) {
-  searchQuery = e.target.value;
-  visibleLimit = 48;
-  renderCatalogGrid();
-});
-document.getElementById("btn-close-player").addEventListener("click", closePlayer);
-document.getElementById("btn-cancel-upnext").addEventListener("click", cancelUpNext);
-document.getElementById("btn-prev-ep").addEventListener("click", function () {
+$("btn-close-player").addEventListener("click", closePlayer);
+$("btn-cancel-upnext").addEventListener("click", cancelUpNext);
+$("btn-prev-ep").addEventListener("click", function () {
   if (currentEpIndex > 0) playPlaylist(currentPlaylist, currentEpIndex - 1);
 });
-document.getElementById("btn-next-ep").addEventListener("click", function () {
+$("btn-next-ep").addEventListener("click", function () {
   if (currentEpIndex + 1 < currentPlaylist.length) playPlaylist(currentPlaylist, currentEpIndex + 1);
 });
 
-document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape" || e.key === "Backspace") {
-    if (!document.getElementById("player-overlay").classList.contains("hidden")) {
-      closePlayer();
-      e.preventDefault();
-      return;
-    }
-    if (!document.getElementById("episode-modal").classList.contains("hidden")) {
-      closeModal();
-      e.preventDefault();
-      return;
-    }
-  }
-  if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key)) return;
-  var scope = !document.getElementById("player-overlay").classList.contains("hidden")
-    ? document.getElementById("player-overlay")
-    : !document.getElementById("episode-modal").classList.contains("hidden")
-    ? document.getElementById("episode-modal")
-    : document.querySelector(".screen");
-  var items = Array.prototype.slice.call(scope.querySelectorAll(".focusable"));
-  if (!items.length) return;
-  var idx = items.indexOf(document.activeElement);
-  if (idx === -1) {
-    items[0].focus();
-    e.preventDefault();
+/* ------------------------------------------------------------------ navegação espacial (controle remoto) */
+
+function isOpen(id) { return !$(id).classList.contains("hidden"); }
+
+function navScope() {
+  if (isOpen("player-overlay")) return $("player-overlay");
+  if (isOpen("episode-modal")) return $("episode-modal");
+  return $("screen");
+}
+
+// Para cartões do catálogo usamos a célula reservada (16:9), não o cartão expandido.
+function layoutRect(node) {
+  var base = node.classList.contains("media-card") ? node.parentNode : node;
+  return base.getBoundingClientRect();
+}
+
+function ensureVisible(node) {
+  var scope = navScope();
+  if (scope !== $("screen")) return;
+  if (!$("catalog-grid").contains(node) && !$("cat-tabs").contains(node) && !$("genre-chips").contains(node) && node.id !== "search-input") {
+    window.scrollTo(0, 0);
     return;
   }
-  var delta = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : -1;
-  var next = (idx + delta + items.length) % items.length;
-  items[next].focus();
+  var r = layoutRect(node);
+  var need = node.classList.contains("media-card") ? r.width * 16 / 9 : r.height;
+  var vh = window.innerHeight;
+  var top = 28;
+  if (r.top < top) {
+    window.scrollBy(0, r.top - top);
+  } else if (r.top + need > vh - top) {
+    window.scrollBy(0, Math.min(r.top - top, r.top + need - vh + top));
+  }
+}
+
+function visible(node) {
+  return !node.disabled && node.getClientRects().length > 0;
+}
+
+function moveFocus(dir) {
+  var scope = navScope();
+  var cands = Array.prototype.slice.call(scope.querySelectorAll(".focusable")).filter(visible);
+  if (!cands.length) return;
+
+  var cur = document.activeElement;
+  if (cands.indexOf(cur) === -1) {
+    cands[0].focus();
+    ensureVisible(cands[0]);
+    return;
+  }
+  var cr = layoutRect(cur);
+  var cx = cr.left + cr.width / 2;
+  var cy = cr.top + cr.height / 2;
+  var best = null;
+  var bestScore = Infinity;
+
+  cands.forEach(function (c) {
+    if (c === cur) return;
+    var r = layoutRect(c);
+    var dx = r.left + r.width / 2 - cx;
+    var dy = r.top + r.height / 2 - cy;
+    var primary, secondary;
+    if (dir === "ArrowRight") { if (dx <= 8) return; primary = dx; secondary = Math.abs(dy); }
+    else if (dir === "ArrowLeft") { if (dx >= -8) return; primary = -dx; secondary = Math.abs(dy); }
+    else if (dir === "ArrowDown") { if (dy <= 8) return; primary = dy; secondary = Math.abs(dx); }
+    else { if (dy >= -8) return; primary = -dy; secondary = Math.abs(dx); }
+    var score = primary + secondary * 2.5;
+    if (score < bestScore) { bestScore = score; best = c; }
+  });
+
+  if (best) {
+    best.focus();
+    ensureVisible(best);
+  }
+  // chegando perto do fim da lista, já busca os próximos títulos
+  if (dir === "ArrowDown" || dir === "ArrowRight") {
+    var cells = $("catalog-grid").children.length;
+    var idx = -1, cards = $("catalog-grid").querySelectorAll(".media-card");
+    for (var i = 0; i < cards.length; i++) if (cards[i] === document.activeElement) idx = i;
+    if (idx !== -1 && idx >= cells - 12) showMore();
+  }
+}
+
+document.addEventListener("keydown", function (e) {
+  var key = e.key;
+  var code = e.keyCode;
+
+  // Voltar do controle (461), Esc ou Backspace fora de campos de texto.
+  var isBack = key === "Escape" || code === 461 || (key === "Backspace" && document.activeElement.tagName !== "INPUT");
+  if (isBack) {
+    if (isOpen("player-overlay")) { closePlayer(); e.preventDefault(); return; }
+    if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
+    return;
+  }
+
+  // Botão amarelo (405) ou F: favoritar o cartão em foco.
+  if (code === 405 || ((key === "f" || key === "F") && document.activeElement.tagName !== "INPUT")) {
+    var a = document.activeElement;
+    if (a && a._item) {
+      var focusedId = a._item.id;
+      toggleFav(a._item);
+      var cards = document.querySelectorAll(".media-card");
+      for (var i = 0; i < cards.length; i++) { if (cards[i]._item && cards[i]._item.id === focusedId) { cards[i].focus(); break; } }
+      e.preventDefault();
+    }
+    return;
+  }
+
+  if (["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].indexOf(key) === -1) return;
+
+  // Dentro da busca, esquerda/direita movem o cursor enquanto houver texto.
+  var act = document.activeElement;
+  if (act && act.id === "search-input" && act.value && (key === "ArrowLeft" || key === "ArrowRight")) return;
+
+  moveFocus(key);
   e.preventDefault();
 });
 
-function applyCatalog(data) {
-  catalogData = data;
-  if (data.categories && data.categories.length) {
-    activeCategory = data.categories[0].id;
-  }
-  if (data.updatedAt) {
-    var dt = new Date(data.updatedAt);
-    document.getElementById("catalog-meta").textContent =
-      "Atualizado: " + dt.toLocaleDateString("pt-BR") + " " + dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  }
-  setStatus("Use as setas do controle remoto e OK para abrir.");
-  renderTabs();
-  renderCatalogGrid();
+/* ------------------------------------------------------------------ carga */
+
+// O índice (pequeno) vem sempre fresco; o resto usa a versão dele para não pegar cache antigo.
+function loadIndex(cb) {
+  var sc = document.createElement("script");
+  sc.onload = function () { cb(!!window.CATALOG_INDEX); };
+  sc.onerror = function () { cb(false); };
+  sc.src = DATA_BASE + "index.js?t=" + Math.floor(Date.now() / 300000);
+  document.head.appendChild(sc);
 }
 
-function loadCatalog() {
-  fetch(CATALOG_URL)
-    .then(function (r) { return r.json(); })
-    .then(applyCatalog)
-    .catch(function () {
-      if (window.CATALOG_DATA) {
-        applyCatalog(window.CATALOG_DATA);
-      } else {
-        setStatus("Catálogo ainda não carregado (rode catalog/update_catalog.py).");
-      }
-    });
+function boot() {
+  setStatus("Carregando catálogo...");
+  loadIndex(function (ok) {
+    if (!ok) {
+      setStatus("Sem conexão com o catálogo. Verifique a internet da TV; tentando de novo...");
+      setTimeout(boot, 8000);
+      return;
+    }
+    start();
+  });
+}
+
+function start() {
+  INDEX = window.CATALOG_INDEX;
+  DATA_VER = String(INDEX.build || "");
+  SHOW = INDEX.show || SHOW;
+  INDEX.categories.forEach(function (c) { catLabels[c.id] = c.label; });
+  if (INDEX.categories.length) activeCategory = INDEX.categories[0].id;
+
+  if (INDEX.updatedAt) {
+    var dt = new Date(INDEX.updatedAt);
+    $("catalog-meta").textContent =
+      "Catálogo: " + INDEX.total.toLocaleString("pt-BR") + " títulos · atualizado " +
+      pad2(dt.getDate()) + "/" + pad2(dt.getMonth() + 1) + " " + pad2(dt.getHours()) + ":" + pad2(dt.getMinutes());
+  }
+  setStatus("Use as setas do controle remoto e OK para abrir.");
+  renderHeroes();
+  renderTabs();
+  openCurrentList();
+  var first = document.querySelector(".app-card");
+  if (first) first.focus();
 }
 
 updateClock();
 setInterval(updateClock, 15000);
 renderApps();
-loadCatalog();
+boot();

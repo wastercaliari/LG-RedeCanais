@@ -1,22 +1,60 @@
 # Minha Home TV (webOS)
 
-Projeto inicial para você desenvolver sua própria tela inicial para a TV LG (`192.168.100.57`).
+Tela inicial própria para a TV LG (`192.168.100.57`): catálogo com capas, gêneros, busca e Minha Lista.
+HTML/CSS/JS puros, sem dependências, pensado para o navegador antigo do webOS.
+
+## Como funciona
+
+- **Catálogo:** títulos e links vêm só dos dois mapas do site (`/mapafilmes.html` e `/mapa.html`).
+  Capas, descrições, gêneros e ano vêm do **TMDB**, consultados uma vez no PC e gravados em arquivos de dados.
+- **O app (`app/`) não tem dados dentro** (16 KB). Ele lê tudo do GitHub Pages, sob demanda:
+  índice pequeno ao abrir, 18 títulos por vez, mais páginas conforme se rola; detalhes, busca e capas só quando preciso.
+- **A chave do TMDB nunca vai no app nem no site publicado.** Fica em `.env` (fora do git), usada só no PC.
 
 ## Estrutura
 
-- `app/appinfo.json` — manifesto do app (`id`: `com.meu.hometv`, resolução `1920x1080`, permissões do launcher)
-- `app/index.html` — estrutura HTML da tela inicial
-- `app/style.css` — visual 1080p e estilo de foco para controle remoto
-- `app/app.js` — lista de aplicativos, relógio, navegação pelas setas e chamada `PalmServiceBridge`
-- `build.py` — gera o pacote `.ipk` em `dist/` usando apenas Python
-- `deploy.py` — envia e abre o app na TV via SSH (`9922`) usando a chave já salva
+| Pasta/arquivo | Função |
+|---|---|
+| `app/` | o app (index.html, style.css, app.js, appinfo.json) |
+| `build.py` / `deploy.py` | gera o `.ipk` e instala/abre na TV via SSH (porta 9922) |
+| `catalog/catalogo.json` | catálogo completo (fonte; **não** vai para a TV) |
+| `catalog/update_from_map.py` | compara os mapas do site com o catálogo e inclui o que for novo |
+| `catalog/enrich_tmdb.py` | consulta o TMDB (capa, descrição, gêneros, ano); usa cache, só o que é novo |
+| `catalog/apply_listing_data.py` | aplica os dados ao catálogo e classifica as séries (anime, desenho, novela, dorama) |
+| `catalog/build_pages.py` | gera `site/` (listas paginadas, detalhes, busca, índice) |
+| `catalog/publish_pages.py` | publica `site/` na branch `gh-pages` (GitHub Pages) |
+| `catalog/edge_map_export.js` | exporta os mapas do site a partir do Edge (o site bloqueia nuvem e clientes HTTP) |
+| `.env` | `TMDB_READ_TOKEN` / `TMDB_API_KEY` (não versionado) |
 
-## Como usar
+## Atualizar o catálogo (a partir do PC)
 
-1. Edite `app/index.html`, `app/style.css` e `app/app.js` como quiser (pode testar `app/index.html` direto no navegador do PC).
-2. Gere o pacote e envie para a TV:
-   ```powershell
-   & "D:/Program Files/Python/python.exe" "meu-webos-home/build.py"
-   & "D:/Program Files/Python/python.exe" "meu-webos-home/deploy.py" 192.168.100.57
+1. Com o receptor local ligado, abra os dois mapas no Edge e execute `catalog/edge_map_export.js`
+   (lê o que já está na aba, sem requisições extras ao site).
+2. ```powershell
+   python catalog/update_from_map.py <coleta.jsonl> --stamp-new --write
+   python catalog/enrich_tmdb.py
+   python catalog/apply_listing_data.py catalog/cache/tmdb.jsonl --write
+   python catalog/build_pages.py
+   python catalog/publish_pages.py
    ```
-3. Na TV, com o app aberto, segure uma tecla numérica do controle remoto para criar o atalho de abertura rápida.
+3. A TV passa a ver o catálogo novo sozinha (cache do GitHub Pages: ~10 min). Não precisa reinstalar o app.
+
+> A atualização em nuvem (GitHub Actions / Apps Script) **não funciona**: o site responde 403 a servidores em nuvem.
+
+## Instalar o app na TV
+
+```powershell
+python build.py
+python deploy.py 192.168.100.57
+```
+
+Para testar no PC sem a TV: sirva a pasta `app/` (`python -m http.server --directory app`) e abra `index.html`.
+Para ler dados de outra origem: `index.html?data=<url ou ../site/>`.
+
+## Controle remoto
+
+Setas navegam (por proximidade), OK abre, Voltar fecha o modal/player, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha Lista.
+
+## Créditos
+
+Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
