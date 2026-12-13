@@ -1,0 +1,37 @@
+name: Atualizar Catalogo RedeCanais
+
+on:
+  schedule:
+    - cron: "0 */6 * * *" # A cada 6 horas (100% gratuito no GitHub Actions)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar curl_cffi
+        run: pip install curl_cffi
+
+      - name: Atualizar catalogo.json
+        run: python catalog/update_catalog.py
+        env:
+          CATALOG_LIMIT: "24"
+          SERIES_DETAIL_LIMIT: "10"
+
+      - name: Publicar alteracoes no catalogo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/data/catalogo.json
+          git diff --staged --quiet || (git commit -m "chore: atualizar catalogo" && git push)
