@@ -163,8 +163,9 @@ def main():
         for page in range(1, pages_per_cat + 1):
             path = template.format(page=page)
             r = s.get(path)
-            if getattr(r, "status", getattr(r, "status_code", 0)) != 200:
-                print(f"  Aviso: status inesperado em {cat_name} p.{page}")
+            code = getattr(r, "status", getattr(r, "status_code", 0))
+            if code != 200:
+                print(f"  Aviso: status inesperado ({code}) em {cat_name} p.{page}")
                 break
             found = parse_cards(r.text, cat_id, cat_name, is_series_cat, seen_ids)
             if not found:
@@ -208,6 +209,16 @@ def main():
         "categories": categories_meta,
         "items": all_items,
     }
+    # Protecao: nunca sobrescrever um catalogo bom por um vazio/muito menor (site bloqueou, mudou o layout etc.)
+    previous = 0
+    try:
+        with open(OUT_PATH, encoding="utf-8") as f:
+            previous = len(json.load(f).get("items", []))
+    except (OSError, ValueError):
+        pass
+    if not all_items or (previous and len(all_items) < previous * 0.5):
+        sys.exit(f"ERRO: coletados {len(all_items)} itens (catalogo atual tem {previous}). Catalogo NAO foi alterado.")
+
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
