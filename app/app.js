@@ -550,6 +550,32 @@ function runSearch(q) {
 
 /* ------------------------------------------------------------------ detalhes, modal e player */
 
+/* Abre uma página do site dentro da própria janela do app (sem barra de endereços, tela cheia).
+   O estado da lista é guardado para voltar ao mesmo ponto quando o usuário apertar "Voltar". */
+function openInApp(url) {
+  if (!url) { showToast("Link da página indisponível"); return; }
+  try {
+    sessionStorage.setItem("mht_return", JSON.stringify({ cat: activeCategory, genre: activeGenre, q: searchQuery, t: Date.now() }));
+  } catch (e) {}
+  showToast("Abrindo em tela cheia...");
+  setTimeout(function () { window.location.href = url; }, 150);
+}
+
+function restoreReturnState() {
+  try {
+    var raw = sessionStorage.getItem("mht_return");
+    if (!raw) return;
+    sessionStorage.removeItem("mht_return");
+    var st = JSON.parse(raw);
+    if (Date.now() - st.t > 6 * 3600 * 1000) return; // estado velho: ignora
+    var known = INDEX.categories.some(function (c) { return c.id === st.cat; }) || st.cat === FAV_TAB;
+    if (known) activeCategory = st.cat;
+    activeGenre = st.genre || "";
+    searchQuery = st.q || "";
+    if (searchQuery) $("search-input").value = searchQuery;
+  } catch (e) {}
+}
+
 function rememberFocus() {
   returnFocusEl = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
 }
@@ -630,6 +656,9 @@ function openEpisodeModal(item) {
     fetchDescriptionLive(item, showDesc);
   }
 
+  var btnApp = $("btn-open-app");
+  btnApp.onclick = function () { openInApp(item.pageUrl); };
+
   var btnBrowser = $("btn-open-browser");
   btnBrowser.onclick = function () {
     launchApp({ id: "com.webos.app.browser", name: "Navegador" }, item.pageUrl);
@@ -650,7 +679,7 @@ function openEpisodeModal(item) {
           idx
         );
       } else {
-        launchApp({ id: "com.webos.app.browser", name: "Navegador" }, ep.pageUrl);
+        openInApp(ep.pageUrl);
       }
     });
     list.appendChild(b);
@@ -883,6 +912,7 @@ function start() {
   SHOW = INDEX.show || SHOW;
   INDEX.categories.forEach(function (c) { catLabels[c.id] = c.label; });
   if (INDEX.categories.length) activeCategory = INDEX.categories[0].id;
+  restoreReturnState();
 
   if (INDEX.updatedAt) {
     var dt = new Date(INDEX.updatedAt);
