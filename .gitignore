@@ -5,3 +5,8 @@ __pycache__/
 .env
 catalog/cache/
 site/
+
+# credenciais e arquivos pessoais: nunca versionar
+*LOGIN*.txt
+*login*.txt
+catalog/redetoons/

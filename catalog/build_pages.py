@@ -6,7 +6,7 @@ Saida   : site/   (publicado no GitHub Pages; nao vai dentro do app)
     index.js              indice pequeno: categorias, generos, contagens, destaques
     l/<cat>/<n>.js        listas por categoria, 72 titulos por arquivo, ja ordenadas (mais novo primeiro)
     l/<cat>/<genero>/<n>.js   idem, filtradas por genero
-    d/<xx>.js             detalhes (link, descricao, episodios), agrupados pelos 2 primeiros caracteres do id
+    d/<xx>.js             detalhes [link, descricao, episodios, id TMDB], agrupados pelos 2 primeiros caracteres do id
     s/<xx>.js             indice de busca por prefixo de palavra (2 primeiras letras)
 
 Registro de titulo (array):  [id, titulo, capa, ano, adicionado, audio, qualidade, serie, categoria]
@@ -136,7 +136,7 @@ def main():
     det = {}
     for it in items:
         eps = [[e["label"], rel(e["pageUrl"]), e.get("streamUrl", "")] for e in it.get("episodes", [])]
-        det.setdefault(it["id"][:2], {})[it["id"]] = [rel(it["pageUrl"]), it.get("description", ""), eps]
+        det.setdefault(it["id"][:2], {})[it["id"]] = [rel(it["pageUrl"]), it.get("description", ""), eps, it.get("tmdb", 0)]
     for pre, body in det.items():
         jsw(os.path.join(OUT, "d", pre + ".js"), f"Object.assign(window.DET=window.DET||{{}},{dump(body)});\n")
 

@@ -14,6 +14,7 @@ var DATA_BASE = (function () {
 var DATA_VER = ""; // preenchido com o numero da versao do indice (evita cache velho)
 var TMDB_IMG = "https://image.tmdb.org/t/p/w342";
 var SITE = "https://www.redecanais.bi";
+var TOONS = "https://redetoons.cv/br/titles/"; // o id do título lá é o mesmo do TMDB
 
 var APPS = [
   { id: "com.instantbits.cast.webvideo", name: "Web Video Caster", color: "#f97316" },
@@ -591,6 +592,7 @@ function loadDetail(item, cb) {
     var d = window.DET && window.DET[item.id];
     item.pageUrl = d && d[0] ? SITE + d[0] : "";
     item.description = d ? d[1] : "";
+    item.tmdb = d && d[3] ? d[3] : 0;
     item.episodes = d ? d[2].map(function (e) { return { label: e[0], pageUrl: SITE + e[1], streamUrl: e[2] }; }) : [];
     item._detail = true;
     cb();
@@ -656,6 +658,17 @@ function openEpisodeModal(item) {
     fetchDescriptionLive(item, showDesc);
   }
 
+  // Segunda opção: o RedeToons usa o id do TMDB nos endereços, então dá para abrir o mesmo título lá.
+  // O app não sabe se ele existe no outro site; se não existir, a página dele mostra erro e é só voltar.
+  var btnToons = $("btn-open-toons");
+  if (item.tmdb) {
+    btnToons.classList.remove("hidden");
+    btnToons.onclick = function () {
+      launchApp({ id: "com.webos.app.browser", name: "Navegador" }, TOONS + item.tmdb);
+    };
+  } else {
+    btnToons.classList.add("hidden");
+  }
   var btnApp = $("btn-open-app");
   btnApp.onclick = function () { openInApp(item.pageUrl); };
 
