@@ -74,18 +74,18 @@ function load(key, fallback) {
   } catch (e) { return fallback; }
 }
 
-function showToast(msg) {
+function showToast(msg, ms) {
   $("toast-text").textContent = msg;
   $("toast").classList.remove("hidden");
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { $("toast").classList.add("hidden"); }, 2600);
+  toastTimer = setTimeout(function () { $("toast").classList.add("hidden"); }, ms || 2600);
 }
 
-// Atualizar catálogo (botão azul ou tecla D): só na SUA versão do app (precisa de app/localconfig.js).
+// Atualizar catálogo (botão azul ou tecla D abre a janela de aviso): só na SUA versão do app (precisa de app/localconfig.js).
 // A TV lê o mapa do site (1 requisição: o mesmo script traz filmes e séries) e manda ao relé (Cloudflare Worker), que grava no GitHub; o Actions faz o resto.
 // shortcut: sem barra de progresso nem retomada, se falhar aperta-se de novo; troque se o envio passar a demorar mais de um minuto.
 var LOCAL = window.LOCAL_CONFIG || {};   // { updateUrl: "...", updateKey: "..." }
-var updating = false, armedAt = 0;
+var updating = false;
 
 function getText(url, cb) {
   var x = new XMLHttpRequest();
@@ -94,18 +94,6 @@ function getText(url, cb) {
   x.onload = function () { cb(x.status === 200 ? null : "status " + x.status, x.responseText); };
   x.onerror = x.ontimeout = function () { cb("falha de rede ou CORS", ""); };
   x.send();
-}
-
-function updateBox(msg) {
-  var box = $("probe-box");
-  if (!box) {
-    box = document.createElement("pre");
-    box.id = "probe-box";
-    box.className = "update-box";
-    document.body.appendChild(box);
-  }
-  box.style.display = "block";
-  box.textContent = msg;
 }
 
 function gzipB64(str, cb) {
@@ -121,46 +109,87 @@ function gzipB64(str, cb) {
   }, function (e) { cb(String(e)); });
 }
 
-function updateCatalog() {
-  if (updating) return;
-  var now = Date.now();
-  if (now - armedAt > 10000) {
-    armedAt = now;
-    updateBox("Atualizar o catalogo?\nIsso faz 1 requisicao ao Rede Canais" + (LOCAL.updateUrl ? " e envia o resultado." : " (modo teste: nada sera enviado).") + "\n\nAperte azul de novo em ate 10 s. Voltar cancela.");
-    return;
-  }
-  armedAt = 0;
-  updating = true;
-  var log = "";
-  function say(m) { log += m + "\n"; updateBox(log); }
-  function fail(m) { updating = false; say("\nERRO: " + m + "\n(Voltar fecha)"); }
+var UPDATE_EVERY = 7 * 86400000;   // o catálogo desta TV é atualizado de 7 em 7 dias
 
-  say("1/2 lendo o mapa do site");
-  getText(SITE + "/mapafilmes.html", function (e1, html1) {
-    if (e1) { fail("mapafilmes: " + e1); return; }
-    var doc1 = new DOMParser().parseFromString(html1, "text/html"), script = "";
-    for (var i = 0; i < doc1.scripts.length; i++) {
-      var t = doc1.scripts[i].textContent;
+function updateWhen() {
+  var ok = load("mht_upd_ok", 0);
+  if (!ok) return "Esta TV ainda não atualizou o catálogo.";
+  var d = Math.floor((Date.now() - ok) / 86400000);
+  return "Última atualização desta TV: " + (d === 0 ? "hoje" : d === 1 ? "há 1 dia" : "há " + d + " dias") + ".";
+}
+
+function openUpdateModal() {
+  if (!LOCAL.updateUrl) return;   // só na sua cópia do app
+  returnFocusEl = document.activeElement;
+  $("update-log").textContent = updateWhen();
+  $("update-modal").classList.remove("hidden");
+  $("btn-update-go").focus();
+}
+
+function closeUpdateModal() {
+  $("update-modal").classList.add("hidden");
+  restoreFocus();
+}
+
+// Lê o mapa do site e envia à nuvem. say(msg) mostra o andamento; end(ok, msg) encerra.
+function sendCatalog(say, end) {
+  say("Lendo o mapa do Rede Canais");
+  getText(SITE + "/mapafilmes.html", function (e1, html) {
+    if (e1) { end(false, "não consegui ler o mapa (" + e1 + ")"); return; }
+    var doc = new DOMParser().parseFromString(html, "text/html"), script = "";
+    for (var i = 0; i < doc.scripts.length; i++) {
+      var t = doc.scripts[i].textContent;
       if (/Promise\.resolve/.test(t) && /texto/.test(t) && t.length > script.length) script = t;
     }
-    if (!script) { fail("mapafilmes: script do mapa nao encontrado"); return; }
-    say("   script do mapa: " + script.length + " caracteres");
-    var payload = JSON.stringify({ t: "mapafilmes", script: script });
-    say("2/2 compactando");
-      gzipB64(payload, function (e3, b64) {
-        if (e3) { fail(e3); return; }
-        say("   " + Math.round(b64.length / 1024) + " KB para enviar");
-        if (!LOCAL.updateUrl) { updating = false; say("\nMODO TESTE: sem localconfig.js, nada enviado.\n(Voltar fecha)"); return; }
-        var x = new XMLHttpRequest();
-        x.open("POST", LOCAL.updateUrl);
-        x.setRequestHeader("Content-Type", "text/plain");
-        x.timeout = 60000;
-        x.onload = function () { updating = false; say("\nresposta " + x.status + ": " + x.responseText + "\n(Voltar fecha)"); };
-        x.onerror = x.ontimeout = function () { fail("envio falhou (rede ou CORS)"); };
-        x.send(JSON.stringify({ key: LOCAL.updateKey, b64: b64 }));
-      });
+    if (!script) { end(false, "o mapa veio sem a lista de títulos"); return; }
+    say("Mapa lido, enviando para a nuvem");
+    gzipB64(JSON.stringify({ t: "mapafilmes", script: script }), function (e2, b64) {
+      if (e2) { end(false, e2); return; }
+      var x = new XMLHttpRequest();
+      x.open("POST", LOCAL.updateUrl);
+      x.setRequestHeader("Content-Type", "text/plain");
+      x.timeout = 60000;
+      x.onload = function () {
+        if (x.status === 200) { store("mht_upd_ok", Date.now()); end(true, "o catálogo novo fica no ar em alguns minutos"); }
+        else end(false, "a nuvem respondeu " + x.status);
+      };
+      x.onerror = x.ontimeout = function () { end(false, "o envio não chegou à nuvem"); };
+      x.send(JSON.stringify({ key: LOCAL.updateKey, b64: b64 }));
+    });
   });
 }
+
+// Botão "Atualizar agora" da janela.
+function runUpdate() {
+  if (updating) return;
+  updating = true;
+  var go = $("btn-update-go"), lines = [];
+  go.disabled = true;
+  $("btn-close-update").focus();
+  function say(m) { lines.push(m); $("update-log").textContent = lines.join("\n"); }
+  sendCatalog(say, function (ok, msg) {
+    say(ok ? "Pronto: " + msg + "." : "Não deu certo: " + msg + ".");
+    updating = false;
+    go.disabled = false;
+  });
+}
+
+// Envio silencioso, sem janela: roda depois do app carregado, se passaram 7 dias, e só avisa o resultado.
+// shortcut: tenta no máximo uma vez por dia; sem rede, o catálogo fica desatualizado até a próxima abertura. Troque por nova tentativa em segundo plano se isso incomodar.
+function silentUpdate() {
+  if (!LOCAL.updateUrl || updating) return;
+  var now = Date.now();
+  if (now - load("mht_upd_ok", 0) < UPDATE_EVERY || now - load("mht_upd_asked", 0) < 86400000) return;
+  store("mht_upd_asked", now);
+  updating = true;
+  sendCatalog(function () {}, function (ok, msg) {
+    updating = false;
+    showToast(ok ? "Catálogo atualizado, os títulos novos chegam em alguns minutos" : "Catálogo desatualizado: " + msg, 6000);
+  });
+}
+
+$("btn-update-go").addEventListener("click", runUpdate);
+$("btn-close-update").addEventListener("click", closeUpdateModal);
 
 function setStatus(msg) { $("status-msg").textContent = msg; }
 
@@ -658,6 +687,7 @@ function syncSearchClear() {
 }
 
 function initChrome() {
+  if (LOCAL.updateUrl) $("key-blue").classList.remove("hidden");
   slot("search-ic", "search");
   $("search-clear").appendChild(icon("close"));
   $("type-btn").appendChild(icon("down"));
@@ -1005,6 +1035,7 @@ $("search-input").addEventListener("input", function (e) {
 function isOpen(id) { return !$(id).classList.contains("hidden"); }
 
 function navScope() {
+  if (isOpen("update-modal")) return $("update-modal");
   var mk = openMenuKey();
   if (mk) return $(mk + "-menu");
   if (isOpen("app-modal")) return $("app-modal");
@@ -1091,8 +1122,7 @@ document.addEventListener("keydown", function (e) {
   // Voltar do controle (461), Esc ou Backspace fora de campos de texto.
   var isBack = key === "Escape" || code === 461 || (key === "Backspace" && document.activeElement.tagName !== "INPUT");
   if (isBack) {
-    var pb = $("probe-box");
-    if (pb && pb.style.display === "block") { pb.style.display = "none"; armedAt = 0; e.preventDefault(); return; }
+    if (isOpen("update-modal")) { closeUpdateModal(); e.preventDefault(); return; }
     var mc = closeMenus();
     if (mc) { $(mc + "-btn").focus(); e.preventDefault(); return; }
     if (isOpen("app-modal")) { closeAppPicker(); e.preventDefault(); return; }
@@ -1100,7 +1130,7 @@ document.addEventListener("keydown", function (e) {
     return;
   }
 
-  if (code === 406 || ((key === "d" || key === "D") && document.activeElement.tagName !== "INPUT")) { updateCatalog(); e.preventDefault(); return; }
+  if (code === 406 || ((key === "d" || key === "D") && document.activeElement.tagName !== "INPUT")) { if (!isOpen("update-modal")) openUpdateModal(); e.preventDefault(); return; }
 
   // Botão amarelo (405) ou F: favoritar o cartão em foco.
   if (code === 405 || ((key === "f" || key === "F") && document.activeElement.tagName !== "INPUT")) {
@@ -1161,6 +1191,7 @@ function start(index) {
   openCurrentList();
   var first = document.querySelector(".app-card");
   if (first) first.focus();
+  setTimeout(silentUpdate, 8000);   // depois da tela pronta, sem atrasar a abertura
 }
 
 updateClock();

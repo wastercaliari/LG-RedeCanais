@@ -20,6 +20,7 @@
           <span class="key"><i class="key-dot"></i>Minha lista</span>
           <span class="key"><span class="key-cap">OK</span>Abrir</span>
           <span class="key"><span class="key-cap">Voltar</span>Fechar</span>
+          <span id="key-blue" class="key hidden"><i class="key-dot blue"></i>Atualizar catálogo</span>
         </div>
       </div>
       <div class="topbar-right">
@@ -78,6 +79,20 @@
 
   <!-- Aviso rápido -->
   <div id="toast" class="toast hidden" role="status"><span id="toast-text"></span></div>
+
+  <!-- Atualizar catálogo (só na cópia do dono) -->
+  <div id="update-modal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <span class="modal-meta">Catálogo</span>
+      <h2 class="modal-title">Atualizar catálogo</h2>
+      <p class="modal-desc">A TV lê o mapa do Rede Canais, com uma única requisição, e envia à nuvem. Em alguns minutos o catálogo novo aparece no app.</p>
+      <p id="update-log" class="modal-desc update-log"></p>
+      <div class="modal-actions">
+        <button id="btn-update-go" class="btn btn-primary focusable">Atualizar agora</button>
+        <button id="btn-close-update" class="btn focusable">Voltar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Seletor de apps instalados -->
   <div id="app-modal" class="overlay hidden" role="dialog" aria-modal="true">

@@ -87,6 +87,7 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
   background: var(--surface-high);
   font-family: var(--font-mono); font-size: 16px; font-weight: 500; color: var(--on-surface-variant);
 }
+.key-dot.blue { background: var(--primary); }
 .key-dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; background: var(--key-yellow); }
 
 .section-label { font-size: 18px; font-weight: 500; color: var(--secondary); margin-bottom: 12px; }
@@ -316,15 +317,6 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
   font-size: 18px; font-weight: 500; line-height: 24px;
 }
 
-/* ---------- Painel de atualização (só na sua cópia do app) ---------- */
-.update-box {
-  position: fixed; left: 4%; right: 4%; top: 8%; z-index: 99;
-  max-height: 80%; overflow: hidden; padding: 24px;
-  border-radius: 20px; border: 1px solid var(--outline-variant);
-  background: var(--surface-container); color: var(--on-surface);
-  font-family: var(--font-mono); font-size: 20px; line-height: 32px; white-space: pre-wrap;
-}
-
 /* ---------- Modais ---------- */
 .overlay {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -346,6 +338,7 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
 .modal-head-text { min-width: 0; }
 .modal-desc { margin-top: 12px; font-size: 20px; line-height: 28px; color: var(--on-surface-variant); max-width: 880px; }
 .modal-desc.muted { color: var(--outline); }
+.update-log { white-space: pre-line; color: var(--on-surface); }
 .modal-actions { margin-top: 16px; display: flex; flex-wrap: wrap; }
 .modal-actions .btn { margin-right: 12px; margin-bottom: 8px; }
 .episode-list { scrollbar-width: thin; scrollbar-color: var(--surface-highest) transparent; overflow-y: auto; display: flex; flex-wrap: wrap; margin: 0 -8px; padding: 4px 0; }
