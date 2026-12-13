@@ -37,6 +37,10 @@ class InboxTest(unittest.TestCase):
         self.assertEqual((len(films), len(series)), (11700, 1200))
         self.assertTrue(all(h.startswith("/S") for _, h, _ in series))
 
+    def test_gzip_puro_como_o_github_guarda(self):
+        puro = base64.b64decode(envio(10500, 1200))
+        self.assertEqual(inbox.decode(puro)[1:], (11700, 1200))
+
     def test_envio_pequeno_e_recusado(self):
         with self.assertRaises(ValueError):
             inbox.decode(envio(50, 1200))

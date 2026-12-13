@@ -13,12 +13,18 @@ import sys
 
 from update_from_map import parse_mapafilmes
 
+GZIP_MAGIC = bytes([0x1F, 0x8B])
 MIN_FILMS = 10000   # o mapa de filmes real tem ~19 mil
 MIN_MAPA = 1000     # o bloco "mapa" real tem ~4,4 mil
 
 
-def decode(b64_text):
-    raw = gzip.decompress(base64.b64decode(b64_text.strip()))
+def decode(data):
+    # o GitHub guarda o arquivo ja decodificado (gzip puro); aceita tambem o texto base64
+    if isinstance(data, str):
+        data = data.encode("ascii")
+    if not data.startswith(GZIP_MAGIC):
+        data = base64.b64decode(data.strip())
+    raw = gzip.decompress(data)
     lines = [ln for ln in raw.decode("utf-8").splitlines() if ln.strip()]
     got = {}
     for ln in lines:
@@ -39,7 +45,8 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     try:
-        text, nf, ne = decode(open(sys.argv[1], encoding="ascii").read())
+        with open(sys.argv[1], "rb") as f:
+            text, nf, ne = decode(f.read())
     except Exception as e:
         sys.exit(f"ERRO: envio recusado: {e}")
     open(sys.argv[2], "w", encoding="utf-8").write(text)
