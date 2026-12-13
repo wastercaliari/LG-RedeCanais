@@ -10,6 +10,7 @@ Uso:
 Depois aplique ao catalogo:
     python catalog/apply_listing_data.py catalog/cache/tmdb.jsonl --write
 """
+import http.client
 import json
 import os
 import random
@@ -82,8 +83,8 @@ def tmdb(path, **params):
             if e.code in (401, 403):
                 AUTH_FAILED.set()
             return None
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            time.sleep(2 + attempt)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError, ValueError):
+            time.sleep(2 + attempt)   # inclui leitura cortada (IncompleteRead) e JSON truncado
     return None
 
 

@@ -3,7 +3,9 @@ __pycache__/
 .DS_Store
 
 .env
-catalog/cache/
+catalog/cache/*
+# o Actions parte deste cache; sem ele refaria as 24 mil consultas
+!catalog/cache/tmdb_cache.json
 site/
 
 # credenciais e arquivos pessoais: nunca versionar
