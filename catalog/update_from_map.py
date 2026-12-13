@@ -85,6 +85,10 @@ def main():
     new_films, new_series, fixed, seen = merge(items, films, series, stamp)
     print(f"reclassificados de Filmes para Series (vem do mapa completo): {fixed}")
 
+    limit = int(os.environ.get("MAX_NEW", "0"))   # na nuvem: um envio com muitos titulos novos e suspeito
+    if limit and new_films + new_series > limit:
+        sys.exit(f"ERRO: {new_films + new_series} titulos novos (limite {limit}). Nada foi alterado.")
+
     missing = [i for i in items if i["id"] not in seen]
     print(f"novos: {new_films} filmes/series do mapa de filmes + {new_series} do mapa completo")
     print(f"no catalogo mas fora dos mapas: {len(missing)}" + (" (serao removidos: --prune)" if prune else " (mantidos)"))

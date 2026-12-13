@@ -34,7 +34,7 @@ def main():
         total = 0
     if total < MIN_TITLES:
         sys.exit(f"ERRO: site/index.json indica {total} titulos (minimo {MIN_TITLES}). Nada foi publicado.")
-    remote = run(["git", "remote", "get-url", "origin"], ROOT)
+    remote = os.environ.get("PUBLISH_REMOTE") or run(["git", "remote", "get-url", "origin"], ROOT)
     tmp = tempfile.mkdtemp(prefix="pages_")
     try:
         shutil.copytree(SITE, tmp, dirs_exist_ok=True)

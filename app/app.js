@@ -81,6 +81,100 @@ function showToast(msg) {
   toastTimer = setTimeout(function () { $("toast").classList.add("hidden"); }, 2600);
 }
 
+// Atualizar catálogo (botão azul ou tecla D): só na SUA versão do app (precisa de app/localconfig.js).
+// A TV lê os 2 mapas do site (2 requisições) e manda ao relé (Cloudflare Worker), que grava no GitHub; o Actions faz o resto.
+// shortcut: sem barra de progresso nem retomada; se falhar, aperte de novo.
+var LOCAL = window.LOCAL_CONFIG || {};   // { updateUrl: "...", updateKey: "..." }
+var updating = false, armedAt = 0;
+
+function getText(url, cb) {
+  var x = new XMLHttpRequest();
+  x.open("GET", url);
+  x.timeout = 60000;
+  x.onload = function () { cb(x.status === 200 ? null : "status " + x.status, x.responseText); };
+  x.onerror = x.ontimeout = function () { cb("falha de rede ou CORS", ""); };
+  x.send();
+}
+
+function updateBox(msg) {
+  var box = $("probe-box");
+  if (!box) {
+    box = document.createElement("pre");
+    box.id = "probe-box";
+    box.style.cssText = "position:fixed;left:4%;right:4%;top:8%;z-index:99;background:#000;color:#0f0;padding:24px;font:24px monospace;white-space:pre-wrap;max-height:80%;overflow:hidden";
+    document.body.appendChild(box);
+  }
+  box.style.display = "block";
+  box.textContent = msg;
+}
+
+function gzipB64(str, cb) {
+  if (!window.CompressionStream) { cb("sem CompressionStream neste navegador"); return; }
+  var cs = new CompressionStream("gzip");
+  var w = cs.writable.getWriter();
+  w.write(new TextEncoder().encode(str));
+  w.close();
+  new Response(cs.readable).arrayBuffer().then(function (buf) {
+    var u = new Uint8Array(buf), s = "";
+    for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+    cb(null, btoa(s));
+  }, function (e) { cb(String(e)); });
+}
+
+function updateCatalog() {
+  if (updating) return;
+  var now = Date.now();
+  if (now - armedAt > 10000) {
+    armedAt = now;
+    updateBox("Atualizar o catalogo?\nIsso faz 2 requisicoes ao Rede Canais" + (LOCAL.updateUrl ? " e envia o resultado." : " (modo teste: nada sera enviado).") + "\n\nAperte azul de novo em ate 10 s. Voltar cancela.");
+    return;
+  }
+  armedAt = 0;
+  updating = true;
+  var log = "";
+  function say(m) { log += m + "\n"; updateBox(log); }
+  function fail(m) { updating = false; say("\nERRO: " + m + "\n(Voltar fecha)"); }
+
+  say("1/3 lendo mapafilmes.html ...");
+  getText(SITE + "/mapafilmes.html", function (e1, html1) {
+    if (e1) { fail("mapafilmes: " + e1); return; }
+    var doc1 = new DOMParser().parseFromString(html1, "text/html"), script = "";
+    for (var i = 0; i < doc1.scripts.length; i++) {
+      var t = doc1.scripts[i].textContent;
+      if (/Promise\.resolve/.test(t) && /texto/.test(t) && t.length > script.length) script = t;
+    }
+    if (!script) { fail("mapafilmes: script do mapa nao encontrado"); return; }
+    say("   script do mapa: " + script.length + " caracteres");
+    say("2/3 lendo mapa.html ...");
+    getText(SITE + "/mapa.html", function (e2, html2) {
+      if (e2) { fail("mapa: " + e2); return; }
+      var doc2 = new DOMParser().parseFromString(html2, "text/html"), rows = [];
+      var divs = doc2.querySelectorAll(".listagem > div");
+      for (var j = 0; j < divs.length; j++) {
+        var a = divs[j].querySelector("a[href]"), s = divs[j].querySelector("span");
+        var href = a ? a.getAttribute("href") : "";
+        if (/_[0-9a-f]{8,10}\.html$/.test(href)) rows.push([s ? s.textContent : "", href]);
+      }
+      say("   entradas do mapa completo: " + rows.length);
+      if (!rows.length) { fail("mapa.html veio sem a lista (carregada por JavaScript?). Nada enviado."); return; }
+      var payload = JSON.stringify({ t: "mapafilmes", script: script }) + "\n" + JSON.stringify({ t: "mapa", entries: rows });
+      say("3/3 compactando ...");
+      gzipB64(payload, function (e3, b64) {
+        if (e3) { fail(e3); return; }
+        say("   " + Math.round(b64.length / 1024) + " KB para enviar");
+        if (!LOCAL.updateUrl) { updating = false; say("\nMODO TESTE: sem localconfig.js, nada enviado.\n(Voltar fecha)"); return; }
+        var x = new XMLHttpRequest();
+        x.open("POST", LOCAL.updateUrl);
+        x.setRequestHeader("Content-Type", "text/plain");
+        x.timeout = 60000;
+        x.onload = function () { updating = false; say("\nresposta " + x.status + ": " + x.responseText + "\n(Voltar fecha)"); };
+        x.onerror = x.ontimeout = function () { fail("envio falhou (rede ou CORS)"); };
+        x.send(JSON.stringify({ key: LOCAL.updateKey, b64: b64 }));
+      });
+    });
+  });
+}
+
 function setStatus(msg) { $("status-msg").textContent = msg; }
 
 // minúsculas, sem acento, só letras/números separados por espaço
@@ -791,9 +885,13 @@ document.addEventListener("keydown", function (e) {
   // Voltar do controle (461), Esc ou Backspace fora de campos de texto.
   var isBack = key === "Escape" || code === 461 || (key === "Backspace" && document.activeElement.tagName !== "INPUT");
   if (isBack) {
+    var pb = $("probe-box");
+    if (pb && pb.style.display === "block") { pb.style.display = "none"; armedAt = 0; e.preventDefault(); return; }
     if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
     return;
   }
+
+  if (code === 406 || ((key === "d" || key === "D") && document.activeElement.tagName !== "INPUT")) { updateCatalog(); e.preventDefault(); return; }
 
   // Botão amarelo (405) ou F: favoritar o cartão em foco.
   if (code === 405 || ((key === "f" || key === "F") && document.activeElement.tagName !== "INPUT")) {
