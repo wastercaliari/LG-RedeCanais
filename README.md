@@ -5,7 +5,7 @@ HTML/CSS/JS puros, sem dependências. A TV (65NU850BPSA, firmware 43.22.26) roda
 
 ## Como funciona
 
-- **Catálogo:** títulos e links vêm só dos dois mapas do site (`/mapafilmes.html` e `/mapa.html`).
+- **Catálogo:** títulos e links vêm só do mapa do site (o mesmo script está em `/mapafilmes.html` e `/mapa.html`, com os blocos `mapa` e `mapafilmes`).
   Capas, descrições, gêneros e ano vêm do **TMDB**, consultados uma vez no PC e gravados em arquivos de dados.
 - **O app (`app/`) não tem dados dentro** (16 KB). Ele lê tudo do GitHub Pages, sob demanda:
   índice pequeno ao abrir, 18 títulos por vez, mais páginas conforme se rola; detalhes, busca e capas só quando preciso.
@@ -46,7 +46,7 @@ HTML/CSS/JS puros, sem dependências. A TV (65NU850BPSA, firmware 43.22.26) roda
 ## Atualizar o catálogo pela TV (relé no Cloudflare + GitHub Actions)
 
 ```
-TV (botão azul, 2 requisições ao site) -> Worker (worker/worker.js) -> branch "inbox" (maps.b64) + dispara o workflow
+TV (botão azul, 1 requisição ao site) -> Worker (worker/worker.js) -> branch "inbox" (maps.b64) + dispara o workflow
    -> GitHub Actions (.github/workflows/update-catalog.yml): valida, TMDB, gera páginas, publica
 ```
 

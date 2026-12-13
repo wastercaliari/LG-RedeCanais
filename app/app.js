@@ -82,7 +82,7 @@ function showToast(msg) {
 }
 
 // Atualizar catálogo (botão azul ou tecla D): só na SUA versão do app (precisa de app/localconfig.js).
-// A TV lê os 2 mapas do site (2 requisições) e manda ao relé (Cloudflare Worker), que grava no GitHub; o Actions faz o resto.
+// A TV lê o mapa do site (1 requisição: o mesmo script traz filmes e séries) e manda ao relé (Cloudflare Worker), que grava no GitHub; o Actions faz o resto.
 // shortcut: sem barra de progresso nem retomada; se falhar, aperte de novo.
 var LOCAL = window.LOCAL_CONFIG || {};   // { updateUrl: "...", updateKey: "..." }
 var updating = false, armedAt = 0;
@@ -126,7 +126,7 @@ function updateCatalog() {
   var now = Date.now();
   if (now - armedAt > 10000) {
     armedAt = now;
-    updateBox("Atualizar o catalogo?\nIsso faz 2 requisicoes ao Rede Canais" + (LOCAL.updateUrl ? " e envia o resultado." : " (modo teste: nada sera enviado).") + "\n\nAperte azul de novo em ate 10 s. Voltar cancela.");
+    updateBox("Atualizar o catalogo?\nIsso faz 1 requisicao ao Rede Canais" + (LOCAL.updateUrl ? " e envia o resultado." : " (modo teste: nada sera enviado).") + "\n\nAperte azul de novo em ate 10 s. Voltar cancela.");
     return;
   }
   armedAt = 0;
@@ -135,7 +135,7 @@ function updateCatalog() {
   function say(m) { log += m + "\n"; updateBox(log); }
   function fail(m) { updating = false; say("\nERRO: " + m + "\n(Voltar fecha)"); }
 
-  say("1/3 lendo mapafilmes.html ...");
+  say("1/2 lendo o mapa do site ...");
   getText(SITE + "/mapafilmes.html", function (e1, html1) {
     if (e1) { fail("mapafilmes: " + e1); return; }
     var doc1 = new DOMParser().parseFromString(html1, "text/html"), script = "";
@@ -145,20 +145,8 @@ function updateCatalog() {
     }
     if (!script) { fail("mapafilmes: script do mapa nao encontrado"); return; }
     say("   script do mapa: " + script.length + " caracteres");
-    say("2/3 lendo mapa.html ...");
-    getText(SITE + "/mapa.html", function (e2, html2) {
-      if (e2) { fail("mapa: " + e2); return; }
-      var doc2 = new DOMParser().parseFromString(html2, "text/html"), rows = [];
-      var divs = doc2.querySelectorAll(".listagem > div");
-      for (var j = 0; j < divs.length; j++) {
-        var a = divs[j].querySelector("a[href]"), s = divs[j].querySelector("span");
-        var href = a ? a.getAttribute("href") : "";
-        if (/_[0-9a-f]{8,10}\.html$/.test(href)) rows.push([s ? s.textContent : "", href]);
-      }
-      say("   entradas do mapa completo: " + rows.length);
-      if (!rows.length) { fail("mapa.html veio sem a lista (carregada por JavaScript?). Nada enviado."); return; }
-      var payload = JSON.stringify({ t: "mapafilmes", script: script }) + "\n" + JSON.stringify({ t: "mapa", entries: rows });
-      say("3/3 compactando ...");
+    var payload = JSON.stringify({ t: "mapafilmes", script: script });
+    say("2/2 compactando ...");
       gzipB64(payload, function (e3, b64) {
         if (e3) { fail(e3); return; }
         say("   " + Math.round(b64.length / 1024) + " KB para enviar");
@@ -171,7 +159,6 @@ function updateCatalog() {
         x.onerror = x.ontimeout = function () { fail("envio falhou (rede ou CORS)"); };
         x.send(JSON.stringify({ key: LOCAL.updateKey, b64: b64 }));
       });
-    });
   });
 }
 

@@ -14,3 +14,7 @@ catalog/amostra_redetoons.html
 
 # configuracao so da sua TV (endereco e chave do rele); nunca versionar
 app/localconfig.js
+worker/.wrangler/
+*TOKEN*.txt
+*token*.txt
+dist/
