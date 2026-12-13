@@ -6,15 +6,17 @@
 // Para servir esses arquivos de um site (ex.: GitHub Pages), troque DATA_BASE pela URL da pasta "data/".
 
 var PAGES_URL = "https://wastercaliari.github.io/LG-RedeCanais/";
-// Para testar outra origem (ex.: pasta local): index.html?data=../site/
+// Teste local: http://127.0.0.1:8000/app/index.html?data=../site/ (servidor na raiz do projeto)
 var DATA_BASE = (function () {
   var m = location.search.match(/[?&]data=([^&]+)/);
-  return m ? decodeURIComponent(m[1]) : PAGES_URL;
+  var dev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // na TV o parametro e ignorado
+  return m && dev ? decodeURIComponent(m[1]) : PAGES_URL;
 })();
 var DATA_VER = ""; // preenchido com o numero da versao do indice (evita cache velho)
 var TMDB_IMG = "https://image.tmdb.org/t/p/w342";
 var SITE = "https://www.redecanais.bi";
 var TOONS = "https://redetoons.cv/br/titles/"; // o id do título lá é o mesmo do TMDB
+var TOONS_WATCH = "https://redetoons.cv/br/watch/"; // inicia o filme direto: /br/watch/<id TMDB>?type=movie
 
 var APPS = [
   { id: "com.instantbits.cast.webvideo", name: "Web Video Caster", color: "#f97316" },
@@ -38,9 +40,6 @@ var activeCategory = "filmes";
 var activeGenre = "";
 var searchQuery = "";
 var listState = null;          // lista atual (ver openList)
-var currentPlaylist = [];
-var currentEpIndex = 0;
-var upNextTimer = null;
 var returnFocusEl = null;
 var toastTimer = null;
 var searchTimer = null;
@@ -118,7 +117,7 @@ function fromRec(r) {
 
 function view(item) {
   if (item._v) return item._v;
-  var v = { clean: item.title, addedText: "" };
+  var v = { addedText: "" };
   if (item.added) {
     var ad = new Date(item.added * 1000);
     v.addedText = pad2(ad.getDate()) + "/" + pad2(ad.getMonth() + 1) + "/" + ad.getFullYear();
@@ -150,15 +149,19 @@ function loadData(name, src, cb) {
   if (dataWait[name]) { dataWait[name].push(cb); return; }
   dataWait[name] = [cb];
   var sc = document.createElement("script");
-  function finish() {
-    if (!dataDone.hasOwnProperty(name)) dataDone[name] = name.charAt(0) === "d" ? true : [];
+  var timer = setTimeout(function () { finish(false); }, 20000);   // conexão pendurada conta como falha
+  function finish(ok) {
+    clearTimeout(timer);
+    sc.onload = sc.onerror = null;
+    if (sc.parentNode) sc.parentNode.removeChild(sc);
     var waiting = dataWait[name];
     delete dataWait[name];
-    if (sc.parentNode) sc.parentNode.removeChild(sc);
+    if (!ok) { waiting.forEach(function (f) { f(null); }); return; }   // falha NÃO é guardada: a próxima tentativa refaz
+    if (!dataDone.hasOwnProperty(name)) dataDone[name] = name.charAt(0) === "d" ? true : [];
     waiting.forEach(function (f) { f(dataDone[name]); });
   }
-  sc.onload = finish;
-  sc.onerror = finish; // arquivo inexistente: segue como vazio
+  sc.onload = function () { finish(true); };
+  sc.onerror = function () { finish(false); };
   sc.src = DATA_BASE + src + (DATA_VER ? "?v=" + DATA_VER : "");
   document.head.appendChild(sc);
 }
@@ -416,7 +419,7 @@ function openCurrentList() {
 
 function showMore() {
   var L = listState;
-  if (!L || L.busy) return;
+  if (!L || L.busy || (L.retryAt && Date.now() < L.retryAt)) return;
   var want = L.shown + SHOW;
 
   if (L.rows.length < want && !L.ended) {
@@ -427,6 +430,12 @@ function showMore() {
     loadData("l:" + L.key + "/" + n, "l/" + L.key + "/" + n + ".js", function (rows) {
       if (listState !== L) return;
       L.busy = false;
+      if (rows === null) {
+        L.retryAt = Date.now() + 5000;
+        $("load-status").textContent = "Sem conexão com o catálogo. Tentando de novo...";
+        setTimeout(function () { if (listState === L) showMore(); }, 5000);
+        return;
+      }
       L.nextFile = n + 1;
       L.rows = L.rows.concat(rows);
       if (!rows.length || L.rows.length >= L.total) L.ended = true;
@@ -535,11 +544,20 @@ function runSearch(q) {
   }
   var longest = key.sort(function (a, b) { return b.length - a.length; })[0];
   var pre = longest.slice(0, 2);
+  if (INDEX.s && INDEX.s.indexOf(pre) === -1) {   // nenhum título tem palavra com esse começo
+    openList({ kind: "rows", rows: [], empty: "Nenhum título encontrado para \"" + q + "\"." });
+    return;
+  }
   var my = ++listSeq;
+  listState = null;                                 // para uma lista antiga ainda carregando não escrever na tela
   $("catalog-grid").innerHTML = "";
   $("load-status").textContent = "Buscando...";
   loadData("s:" + pre, "s/" + pre + ".js", function (rows) {
     if (my !== listSeq) return; // outra busca/lista começou
+    if (rows === null) {
+      openList({ kind: "rows", rows: [], empty: "Sem conexão com o catálogo. Tente de novo em instantes." });
+      return;
+    }
     var found = rows.filter(function (r) {
       if (!r._n) r._n = norm(r[1]);
       for (var i = 0; i < tokens.length; i++) if (tokens[i].length >= 2 && r._n.indexOf(tokens[i]) === -1) return false;
@@ -587,48 +605,25 @@ function restoreFocus() {
 
 // Link da página, descrição e episódios ficam em arquivos à parte (data/d/<2 primeiros caracteres do id>.js).
 function loadDetail(item, cb) {
-  if (item._detail) { cb(); return; }
-  loadData("d:" + item.id.slice(0, 2), "d/" + item.id.slice(0, 2) + ".js", function () {
+  if (item._detail) { cb(true); return; }
+  loadData("d:" + item.id.slice(0, 2), "d/" + item.id.slice(0, 2) + ".js", function (ok) {
+    if (ok === null) { cb(false); return; }
     var d = window.DET && window.DET[item.id];
     item.pageUrl = d && d[0] ? SITE + d[0] : "";
     item.description = d ? d[1] : "";
     item.tmdb = d && d[3] ? d[3] : 0;
-    item.episodes = d ? d[2].map(function (e) { return { label: e[0], pageUrl: SITE + e[1], streamUrl: e[2] }; }) : [];
+    item.episodes = d ? d[2].map(function (e) { return { label: e[0], pageUrl: SITE + e[1] }; }) : [];
     item._detail = true;
-    cb();
+    cb(true);
   });
-}
-
-// Plano B: tenta ler a descrição direto da página do título (só funciona onde o site permitir).
-function fetchDescriptionLive(item, cb) {
-  if (typeof fetch !== "function" || !item.pageUrl || location.protocol === "file:") return cb(null);
-  var saved = load("mht_desc_" + item.id, null);
-  if (saved) return cb(saved);
-  var done = false;
-  function finish(v) { if (!done) { done = true; if (v) store("mht_desc_" + item.id, v); cb(v); } }
-  setTimeout(function () { finish(null); }, 8000);
-  fetch(item.pageUrl, { credentials: "omit" })
-    .then(function (r) { return r.text(); })
-    .then(function (html) {
-      var m = html.match(/"description":"((?:[^"\\]|\\.)*)"/);
-      try { finish(m ? JSON.parse('"' + m[1] + '"') : null); } catch (e) { finish(null); }
-    })
-    .catch(function () { finish(null); });
 }
 
 function onMediaSelect(item) {
   setLast(item);
   rememberFocus();
-  loadDetail(item, function () {
-    if (item.isSeries && item.episodes && item.episodes.length > 0) {
-      openEpisodeModal(item);
-      return;
-    }
-    if (item.streamUrl) {
-      playPlaylist([{ title: item.title, streamUrl: item.streamUrl, pageUrl: item.pageUrl }], 0);
-    } else {
-      openEpisodeModal(item);
-    }
+  loadDetail(item, function (ok) {
+    if (!ok) { showToast("Sem conexão com o catálogo. Tente de novo."); return; }
+    openEpisodeModal(item);
   });
 }
 
@@ -645,18 +640,8 @@ function openEpisodeModal(item) {
       : "abra a página no Navegador para assistir.");
 
   var descEl = $("modal-desc");
-  function showDesc(text) {
-    if ($("modal-title").textContent !== item.title) return; // o modal já mudou
-    if (text) { descEl.className = "modal-desc"; descEl.textContent = text; }
-    else { descEl.className = "modal-desc muted"; descEl.textContent = "Descrição ainda não disponível para este título."; }
-  }
-  if (item.description) {
-    showDesc(item.description);
-  } else {
-    descEl.className = "modal-desc muted";
-    descEl.textContent = "Carregando descrição...";
-    fetchDescriptionLive(item, showDesc);
-  }
+  descEl.className = "modal-desc" + (item.description ? "" : " muted");
+  descEl.textContent = item.description || "Descrição ainda não disponível para este título.";
 
   // Segunda opção: o RedeToons usa o id do TMDB nos endereços, então dá para abrir o mesmo título lá.
   // O app não sabe se ele existe no outro site; se não existir, a página dele mostra erro e é só voltar.
@@ -669,6 +654,16 @@ function openEpisodeModal(item) {
   } else {
     btnToons.classList.add("hidden");
   }
+  // Filmes: abre o player do RedeToons direto, dentro da janela do app (sem barra de endereços).
+  var btnWatch = $("btn-watch-toons");
+  var watchOn = !!(item.tmdb && !item.isSeries);
+  if (watchOn) {
+    btnWatch.classList.remove("hidden");
+    btnWatch.onclick = function () { openInApp(TOONS_WATCH + item.tmdb + "?type=movie"); };
+  } else {
+    btnWatch.classList.add("hidden");
+  }
+  $("btn-open-browser").classList.toggle("btn-primary", !watchOn);
   var btnApp = $("btn-open-app");
   btnApp.onclick = function () { openInApp(item.pageUrl); };
 
@@ -680,85 +675,20 @@ function openEpisodeModal(item) {
   var list = $("episode-list");
   list.innerHTML = "";
   var eps = item.episodes || [];
-  eps.forEach(function (ep, idx) {
+  eps.forEach(function (ep) {
     var b = el("button", "ep-btn focusable", ep.label);
-    b.addEventListener("click", function () {
-      if (ep.streamUrl) {
-        closeModal(true);
-        playPlaylist(
-          eps.map(function (e) {
-            return { title: item.title + " — " + e.label, streamUrl: e.streamUrl, pageUrl: e.pageUrl };
-          }),
-          idx
-        );
-      } else {
-        openInApp(ep.pageUrl);
-      }
-    });
+    b.addEventListener("click", function () { openInApp(ep.pageUrl); });
     list.appendChild(b);
   });
 
   $("episode-modal").classList.remove("hidden");
-  (list.querySelector("button") || btnBrowser).focus();
+  (list.querySelector("button") || (watchOn ? btnWatch : btnBrowser)).focus();
 }
 
 function closeModal(keepFocus) {
   $("episode-modal").classList.add("hidden");
   if (!keepFocus) restoreFocus();
 }
-
-function playPlaylist(list, index) {
-  currentPlaylist = list;
-  currentEpIndex = index;
-  var item = currentPlaylist[currentEpIndex];
-  if (!item || !item.streamUrl) return;
-
-  cancelUpNext();
-  var video = $("tv-video");
-  $("player-title").textContent = item.title;
-  $("player-overlay").classList.remove("hidden");
-  video.src = item.streamUrl;
-  video.play().catch(function () {});
-  $("btn-close-player").focus();
-}
-
-function cancelUpNext() {
-  if (upNextTimer) {
-    clearInterval(upNextTimer);
-    upNextTimer = null;
-  }
-  $("upnext-banner").classList.add("hidden");
-}
-
-function closePlayer() {
-  cancelUpNext();
-  var video = $("tv-video");
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-  $("player-overlay").classList.add("hidden");
-  restoreFocus();
-}
-
-$("tv-video").addEventListener("ended", function () {
-  if (currentEpIndex + 1 >= currentPlaylist.length) return;
-  var nextItem = currentPlaylist[currentEpIndex + 1];
-  if (!nextItem || !nextItem.streamUrl) return;
-
-  var secs = 5;
-  var txt = $("upnext-text");
-  $("upnext-banner").classList.remove("hidden");
-  txt.textContent = "Próximo episódio em " + secs + "s: " + nextItem.title;
-
-  upNextTimer = setInterval(function () {
-    secs--;
-    if (secs <= 0) {
-      playPlaylist(currentPlaylist, currentEpIndex + 1);
-    } else {
-      txt.textContent = "Próximo episódio em " + secs + "s: " + nextItem.title;
-    }
-  }, 1000);
-});
 
 $("btn-close-modal").addEventListener("click", function () { closeModal(); });
 $("search-input").addEventListener("input", function (e) {
@@ -770,21 +700,11 @@ $("search-input").addEventListener("input", function (e) {
     openCurrentList();
   }, 300);
 });
-$("btn-close-player").addEventListener("click", closePlayer);
-$("btn-cancel-upnext").addEventListener("click", cancelUpNext);
-$("btn-prev-ep").addEventListener("click", function () {
-  if (currentEpIndex > 0) playPlaylist(currentPlaylist, currentEpIndex - 1);
-});
-$("btn-next-ep").addEventListener("click", function () {
-  if (currentEpIndex + 1 < currentPlaylist.length) playPlaylist(currentPlaylist, currentEpIndex + 1);
-});
-
 /* ------------------------------------------------------------------ navegação espacial (controle remoto) */
 
 function isOpen(id) { return !$(id).classList.contains("hidden"); }
 
 function navScope() {
-  if (isOpen("player-overlay")) return $("player-overlay");
   if (isOpen("episode-modal")) return $("episode-modal");
   return $("screen");
 }
@@ -868,7 +788,6 @@ document.addEventListener("keydown", function (e) {
   // Voltar do controle (461), Esc ou Backspace fora de campos de texto.
   var isBack = key === "Escape" || code === 461 || (key === "Backspace" && document.activeElement.tagName !== "INPUT");
   if (isBack) {
-    if (isOpen("player-overlay")) { closePlayer(); e.preventDefault(); return; }
     if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
     return;
   }

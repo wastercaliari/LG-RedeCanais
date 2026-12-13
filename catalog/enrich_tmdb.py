@@ -56,8 +56,7 @@ def load_env():
 ENV = load_env()
 TOKEN = ENV.get("TMDB_READ_TOKEN") or os.environ.get("TMDB_READ_TOKEN")
 KEY = ENV.get("TMDB_API_KEY") or os.environ.get("TMDB_API_KEY")
-if not TOKEN and not KEY:
-    sys.exit("Chave do TMDB nao encontrada (.env com TMDB_READ_TOKEN ou TMDB_API_KEY).")
+AUTH_FAILED = threading.Event()   # chave recusada: aborta a rodada em vez de gravar "sem correspondencia"
 
 
 def tmdb(path, **params):
@@ -78,6 +77,8 @@ def tmdb(path, **params):
             if e.code in (500, 502, 503, 504):
                 time.sleep(2 + attempt)
                 continue
+            if e.code in (401, 403):
+                AUTH_FAILED.set()
             return None
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             time.sleep(2 + attempt)
@@ -139,7 +140,9 @@ def lookup(item):
         if use_year:
             params["first_air_date_year" if kind == "tv" else "year"] = year
         data = tmdb("/search/" + kind, **params)
-        if data and data.get("results"):
+        if data is None:
+            return {"error": True}          # falha (rede/chave): nao e "sem resultado", nao deve ir para o cache
+        if data.get("results"):
             m = best_match(query, year if use_year else None, data["results"], kind)
             if m:
                 genres = []
@@ -155,10 +158,12 @@ def lookup(item):
                     "genres": genres,
                     "year": result_year(m) or year,
                 }
-    return {"tmdb": 0, "kind": kind}
+    return {"tmdb": 0, "kind": kind}   # a busca respondeu e nao achou: este sim vai para o cache
 
 
 def main():
+    if not TOKEN and not KEY:
+        sys.exit("Chave do TMDB nao encontrada (.env com TMDB_READ_TOKEN ou TMDB_API_KEY).")
     args = sys.argv[1:]
     sample = int(args[args.index("--sample") + 1]) if "--sample" in args else 0
     out_path = args[args.index("--out") + 1] if "--out" in args else os.path.join(CACHE_DIR, "tmdb.jsonl")
@@ -182,7 +187,8 @@ def main():
     def work(item):
         res = lookup(item)
         with lock:
-            cache[item["id"]] = res
+            if not res.get("error"):
+                cache[item["id"]] = res
             done[0] += 1
             if not sample and done[0] % 500 == 0:
                 json.dump(cache, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
@@ -192,12 +198,17 @@ def main():
 
     with ThreadPoolExecutor(max_workers=10) as ex:
         results = list(ex.map(work, todo))
+    if AUTH_FAILED.is_set():
+        sys.exit("ERRO: o TMDB recusou a chave (401/403). Nada foi gravado no cache; confira o .env.")
+    failed = sum(1 for _, r in results if r.get("error"))
+    if failed:
+        print(f"aviso: {failed} consultas falharam (rede) e NAO foram guardadas; rode de novo para tentar outra vez.")
 
     if sample:
-        hit = [(i, r) for i, r in results if r["tmdb"]]
+        hit = [(i, r) for i, r in results if r.get("tmdb")]
         print(f"acertos: {len(hit)}/{len(results)}")
         for i, r in results[:25]:
-            tag = f"-> ok {r['year']} {r['genres']}" if r["tmdb"] else "-> SEM CORRESPONDENCIA"
+            tag = f"-> ok {r['year']} {r['genres']}" if r.get("tmdb") else "-> SEM CORRESPONDENCIA"
             print(f"  {i['title'][:55]:55} {tag}")
         return
 

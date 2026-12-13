@@ -23,6 +23,7 @@ HTML/CSS/JS puros, sem dependências, pensado para o navegador antigo do webOS.
 | `catalog/apply_listing_data.py` | aplica os dados ao catálogo e classifica as séries (anime, desenho, novela, dorama) |
 | `catalog/build_pages.py` | gera `site/` (listas paginadas, detalhes, busca, índice) |
 | `catalog/publish_pages.py` | publica `site/` na branch `gh-pages` (GitHub Pages) |
+| `tests/` | testes do casamento com o TMDB, classificação, leitura dos mapas e trava do pacote |
 | `catalog/edge_map_export.js` | exporta os mapas do site a partir do Edge (o site bloqueia nuvem e clientes HTTP) |
 | `.env` | `TMDB_READ_TOKEN` / `TMDB_API_KEY` (não versionado) |
 
@@ -48,12 +49,14 @@ python build.py
 python deploy.py 192.168.100.57
 ```
 
-Para testar no PC sem a TV: sirva a pasta `app/` (`python -m http.server --directory app`) e abra `index.html`.
-Para ler dados de outra origem: `index.html?data=<url ou ../site/>`.
+Para testar no PC sem a TV: sirva a raiz do projeto (`python -m http.server 8000`) e abra
+`http://127.0.0.1:8000/app/index.html?data=../site/` (o `?data=` só vale em localhost; na TV é ignorado).
+
+Testes da lógica do catálogo: `python -m unittest discover tests`.
 
 ## Controle remoto
 
-Setas navegam (por proximidade), OK abre, Voltar fecha o modal/player, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha Lista.
+Setas navegam (por proximidade), OK abre, Voltar fecha o modal, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha Lista.
 
 ## Créditos
 

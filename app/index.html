@@ -69,6 +69,7 @@
           <p id="modal-subtitle" class="subtitle"></p>
           <p id="modal-desc" class="modal-desc"></p>
           <div class="modal-actions">
+            <button id="btn-watch-toons" class="btn btn-primary focusable hidden">Assistir no RedeToons (direto)</button>
             <button id="btn-open-browser" class="btn btn-primary focusable">Assistir (navegador da TV)</button>
             <button id="btn-open-toons" class="btn focusable hidden">Tentar no RedeToons</button>
             <button id="btn-open-app" class="btn focusable">Tela cheia no app (precisa de mouse/Magic Remote)</button>
@@ -77,23 +78,6 @@
         </div>
       </div>
       <div id="episode-list" class="episode-list"></div>
-    </div>
-  </div>
-
-  <!-- Player de vídeo em tela cheia com troca automática de episódio -->
-  <div id="player-overlay" class="overlay player-overlay hidden">
-    <video id="tv-video" controls autoplay playsinline></video>
-    <div id="player-hud" class="player-hud">
-      <div id="player-title" class="player-title"></div>
-      <div class="player-buttons">
-        <button id="btn-prev-ep" class="btn focusable">Anterior</button>
-        <button id="btn-next-ep" class="btn focusable">Próximo</button>
-        <button id="btn-close-player" class="btn focusable">Fechar</button>
-      </div>
-    </div>
-    <div id="upnext-banner" class="upnext-banner hidden">
-      <span id="upnext-text"></span>
-      <button id="btn-cancel-upnext" class="btn focusable">Cancelar</button>
     </div>
   </div>
 

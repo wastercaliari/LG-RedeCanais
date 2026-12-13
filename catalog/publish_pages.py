@@ -5,6 +5,7 @@ A branch e recriada a cada publicacao (um unico commit), entao os dados nao inch
 Uso:  python catalog/publish_pages.py
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
+MIN_TITLES = 10000   # o catalogo real tem ~24 mil; abaixo disso algo deu errado e publicar derrubaria o app
 
 
 def run(args, cwd):
@@ -25,6 +27,9 @@ def run(args, cwd):
 def main():
     if not os.path.exists(os.path.join(SITE, "index.js")):
         sys.exit("site/index.js nao existe. Rode catalog/build_pages.py antes.")
+    total = re.search(r'"total":(\d+)', open(os.path.join(SITE, "index.js"), encoding="utf-8").read())
+    if not total or int(total.group(1)) < MIN_TITLES:
+        sys.exit(f"ERRO: site/index.js indica {total.group(1) if total else '?'} titulos (minimo {MIN_TITLES}). Nada foi publicado.")
     remote = run(["git", "remote", "get-url", "origin"], ROOT)
     tmp = tempfile.mkdtemp(prefix="pages_")
     try:

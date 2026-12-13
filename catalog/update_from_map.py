@@ -131,6 +131,8 @@ def main():
     missing = [i for i in items if i["id"] not in seen]
     print(f"novos: {new_films} filmes/series do mapa de filmes + {new_series} do mapa completo")
     print(f"no catalogo mas fora dos mapas: {len(missing)}" + (" (serao removidos: --prune)" if prune else " (mantidos)"))
+    if prune and missing and len(seen) < 0.9 * len(items):
+        sys.exit(f"ERRO: o mapa tem {len(seen)} titulos e o catalogo {len(items)}. Exportacao incompleta? --prune cancelado, nada foi alterado.")
     if prune and missing:
         keep = seen
         data["items"] = items = [i for i in items if i["id"] in keep]

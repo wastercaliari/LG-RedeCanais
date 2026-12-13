@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import struct
 import tarfile
 import time
@@ -11,6 +12,10 @@ import zlib
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(ROOT, "app")
 DIST_DIR = os.path.join(ROOT, "dist")
+
+
+WEB_EXT = {".html", ".js", ".css", ".json", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".webp", ".woff", ".woff2"}
+SECRET_NAME = re.compile(r"login|senha|secret|token|credenc|tmdb|(?<![a-z])api(?![a-z])|api[-_ ]?key|\.env|\.pem|\.key", re.I)
 
 
 def make_png(width, height, rgba=(37, 99, 235, 255)):
@@ -79,6 +84,11 @@ def main():
         if rel_dir != ".":
             data_entries.append((target_dir, None))
         for fn in sorted(filenames):
+            if SECRET_NAME.search(fn):
+                raise SystemExit(f"ERRO: arquivo suspeito em app/: {fn}. Tire-o dali; o pacote vai para a TV e pode ser distribuido.")
+            if os.path.splitext(fn)[1].lower() not in WEB_EXT:
+                print(f"ignorado (nao e arquivo do app): {fn}")
+                continue
             full = os.path.join(dirpath, fn)
             with open(full, "rb") as f:
                 data_entries.append((f"{target_dir}/{fn}", f.read()))

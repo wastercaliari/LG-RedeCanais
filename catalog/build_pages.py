@@ -163,6 +163,7 @@ def main():
         "categories": categories,
         "genres": [{"id": g["id"], "label": g["label"]} for g in data.get("genres", [])],
         "counts": counts,
+        "s": sorted(shards),   # prefixos de busca que existem (sem arquivo = sem resultado, nao falha de rede)
         "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side},
     }
     jsw(os.path.join(OUT, "index.js"), f"window.CATALOG_INDEX={dump(index)};\n")

@@ -43,6 +43,9 @@ def luna(uri, payload):
     return subprocess.run(["ssh", *ssh_opts, "-p", "9922", "-i", KEY, f"prisoner@{TV_IP}", cmd], capture_output=True, text=True).stdout
 
 print("Instalando na TV...")
-print(luna("luna://com.webos.appInstallService/dev/install", {"id": APP_ID, "ipkUrl": remote_ipk, "subscribe": True}))
+out = luna("luna://com.webos.appInstallService/dev/install", {"id": APP_ID, "ipkUrl": remote_ipk, "subscribe": True})
+print(out)
+if '"state":"installed"' not in out:
+    sys.exit("ERRO: a TV nao confirmou a instalacao (sem 'installed' na resposta). O app nao foi aberto.")
 print("Abrindo app...")
 print(luna("luna://com.webos.applicationManager/launch", {"id": APP_ID}))
