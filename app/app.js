@@ -1071,6 +1071,8 @@ function visible(node) {
   return !node.disabled && node.getClientRects().length > 0;
 }
 
+// Navegação por linhas: itens na mesma altura formam uma linha. Esquerda/direita andam dentro da linha;
+// cima/baixo vão para a linha vizinha, no item mais alinhado na horizontal. Assim nenhuma linha é pulada.
 function moveFocus(dir) {
   var scope = navScope();
   var cands = Array.prototype.slice.call(scope.querySelectorAll(".focusable")).filter(visible);
@@ -1082,25 +1084,39 @@ function moveFocus(dir) {
     ensureVisible(cands[0]);
     return;
   }
-  var cr = layoutRect(cur);
-  var cx = cr.left + cr.width / 2;
-  var cy = cr.top + cr.height / 2;
-  var best = null;
-  var bestScore = Infinity;
 
-  cands.forEach(function (c) {
-    if (c === cur) return;
+  var items = cands.map(function (c) {
     var r = layoutRect(c);
-    var dx = r.left + r.width / 2 - cx;
-    var dy = r.top + r.height / 2 - cy;
-    var primary, secondary;
-    if (dir === "ArrowRight") { if (dx <= 8) return; primary = dx; secondary = Math.abs(dy); }
-    else if (dir === "ArrowLeft") { if (dx >= -8) return; primary = -dx; secondary = Math.abs(dy); }
-    else if (dir === "ArrowDown") { if (dy <= 8) return; primary = dy; secondary = Math.abs(dx); }
-    else { if (dy >= -8) return; primary = -dy; secondary = Math.abs(dx); }
-    var score = primary + secondary * 2.5;
-    if (score < bestScore) { bestScore = score; best = c; }
+    return { el: c, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
+  items.sort(function (a, b) { return a.y - b.y; });
+  var rows = [];
+  items.forEach(function (it) {
+    var row = rows[rows.length - 1];
+    if (row && Math.abs(it.y - row.y) <= 24) row.items.push(it);
+    else rows.push({ y: it.y, items: [it] });
+  });
+
+  var ri = -1, ci = -1;
+  rows.forEach(function (row, i) {
+    row.items.sort(function (a, b) { return a.x - b.x; });
+    row.items.forEach(function (it, j) { if (it.el === cur) { ri = i; ci = j; } });
+  });
+
+  var best = null;
+  if (dir === "ArrowLeft" || dir === "ArrowRight") {
+    var next = rows[ri].items[ci + (dir === "ArrowRight" ? 1 : -1)];
+    if (next) best = next.el;
+  } else {
+    var near = rows[ri + (dir === "ArrowDown" ? 1 : -1)];
+    if (near) {
+      var cx = rows[ri].items[ci].x, bd = Infinity;
+      near.items.forEach(function (it) {
+        var d = Math.abs(it.x - cx);
+        if (d < bd) { bd = d; best = it.el; }
+      });
+    }
+  }
 
   if (best) {
     best.focus();
