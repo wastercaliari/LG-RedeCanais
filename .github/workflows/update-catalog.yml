@@ -1,10 +1,8 @@
-# Atualiza o catalogo quando a TV envia os mapas (branch "inbox", arquivo maps.b64). Nao le o Rede Canais:
+# Atualiza o catalogo quando a TV envia os mapas (branch "inbox", arquivo maps.b64; o Worker dispara este workflow). Nao le o Rede Canais:
 # so usa o que a TV enviou + TMDB. Segredos do repositorio: TMDB_READ_TOKEN.
 name: Atualizar catalogo
 on:
-  push:
-    branches: [inbox]
-  workflow_dispatch:
+  workflow_dispatch:   # disparado pelo Worker depois de gravar maps.b64 na branch inbox
 
 concurrency: atualizar-catalogo
 

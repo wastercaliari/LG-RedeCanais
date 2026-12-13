@@ -1,4 +1,4 @@
-// Cloudflare Worker: recebe o envio da TV e o grava na branch "inbox" do repositorio; o GitHub Actions faz o resto.
+// Cloudflare Worker: recebe o envio da TV, grava na branch "inbox" do repositorio e dispara o workflow; o GitHub Actions faz o resto.
 // A chave do GitHub fica aqui (variavel secreta), nunca no app. A TV manda {key, b64} (b64 = base64 do gzip dos mapas).
 // Nao le nem valida o conteudo (o plano gratis limita a 10 ms de CPU); quem valida e o Actions (catalog/inbox_to_jsonl.py).
 //
@@ -67,6 +67,9 @@ export default {
     });
     if (put.status !== 200 && put.status !== 201) return reply(502, "github (gravar): " + put.status);
     lastOk = Date.now();
+    // um push com este token nao dispara workflow da branch inbox; por isso o disparo e explicito, sobre a main
+    const run = await gh(env, "/actions/workflows/update-catalog.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
+    if (run.status !== 204) return reply(502, "github (disparar): " + run.status);
     return reply(200, "recebido; o catalogo atualiza em alguns minutos");
   },
 };

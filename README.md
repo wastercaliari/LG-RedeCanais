@@ -46,7 +46,7 @@ HTML/CSS/JS puros, sem dependências. A TV (65NU850BPSA, firmware 43.22.26) roda
 ## Atualizar o catálogo pela TV (relé no Cloudflare + GitHub Actions)
 
 ```
-TV (botão azul, 2 requisições ao site) -> Worker (worker/worker.js) -> branch "inbox" (maps.b64)
+TV (botão azul, 2 requisições ao site) -> Worker (worker/worker.js) -> branch "inbox" (maps.b64) + dispara o workflow
    -> GitHub Actions (.github/workflows/update-catalog.yml): valida, TMDB, gera páginas, publica
 ```
 
@@ -54,7 +54,7 @@ Configuração única (feita por você, em contas suas):
 
 1. **Branch `inbox`**: crie no repositório uma branch órfã com um arquivo qualquer (ex. `README`). O Worker grava `maps.b64` nela.
 2. **Segredo do repositório** (Settings > Secrets > Actions): `TMDB_READ_TOKEN`. Em Settings > Pages, a fonte deve ser a branch `gh-pages`.
-3. **Worker** (dashboard do Cloudflare > Workers > criar > colar `worker/worker.js`), com as variáveis `UPDATE_KEY` (uma frase longa inventada por você), `GITHUB_TOKEN` (token do GitHub restrito a este repositório, permissão *Contents: read and write*; é segredo) e `GITHUB_REPO` (`dono/repositório`).
+3. **Worker** (dashboard do Cloudflare > Workers > criar > colar `worker/worker.js`), com as variáveis `UPDATE_KEY` (uma frase longa inventada por você), `GITHUB_TOKEN` (token do GitHub restrito a este repositório, permissões *Contents: read and write* e *Actions: read and write*; é segredo) e `GITHUB_REPO` (`dono/repositório`).
 4. **Só na sua cópia do app**: copie `worker/localconfig.example.js` para `app/localconfig.js` (ignorado pelo git) com a URL do Worker e a mesma `UPDATE_KEY`. Quem não tem esse arquivo vê o botão azul só em modo teste (nada é enviado).
 
 Uso: no app, aperte o botão azul duas vezes (a segunda confirma). Proteções: o Worker exige a chave, 3 MB no máximo e um envio a cada 10 min; o Actions recusa mapas pequenos (`inbox_to_jsonl.py`), mais de 1500 títulos novos de uma vez (`MAX_NEW`) e nunca remove títulos.
