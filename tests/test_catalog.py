@@ -13,6 +13,7 @@ sys.path[:0] = [os.path.join(ROOT, "catalog"), ROOT]
 import apply_listing_data as apply_
 import build_pages
 import enrich_tmdb as enrich
+import fetch_trending
 import update_from_map as umap
 import publish_pages
 import jsonio
@@ -196,6 +197,20 @@ class PaginasGeradasTest(unittest.TestCase):
             self.assertEqual(indice["s"], ["20", "da", "se"])   # "com" e palavra comum: fora da busca
             codigo = [f for _, _, fs in os.walk(out) for f in fs if f.endswith(".js")]
             self.assertEqual(codigo, [])                                                      # so dado, nenhum arquivo executavel
+
+
+class DestaqueTest(unittest.TestCase):
+    def test_destaque_e_o_primeiro_em_alta_que_existe_no_catalogo(self):
+        itens = [{"id": "a", "tmdb": 10, "isSeries": False}, {"id": "b", "tmdb": 20, "isSeries": True},
+                 {"id": "c", "tmdb": 30, "isSeries": False}, {"id": "d", "isSeries": False}]
+        em_alta = [["movie", 99], ["tv", 10], ["movie", 30], ["tv", 20]]   # 99 nao existe; tv 10 e outro tipo que o filme 10
+        self.assertEqual(build_pages.pick_featured(itens, em_alta)["id"], "c")
+        self.assertIsNone(build_pages.pick_featured(itens, [["movie", 99]]))
+
+    def test_ranking_tira_pessoas_e_repetidos(self):
+        r = fetch_trending.ranking([{"media_type": "person", "id": 1}, {"media_type": "movie", "id": 5},
+                                    {"media_type": "movie", "id": 5}, {"media_type": "tv", "id": 5}])
+        self.assertEqual(r, [["movie", 5], ["tv", 5]])
 
 
 class PublicacaoTest(unittest.TestCase):

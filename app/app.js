@@ -562,7 +562,10 @@ function renderHeroes() {
     playLabel: "Assistir",
     fav: true,
     desc: function (item, v) {
-      return "Adicionado " + (v.addedText ? "em " + v.addedText : "recentemente") + ": o lançamento mais novo do catálogo." +
+      var why = (INDEX.hero || {}).trend
+        ? "Em alta esta semana no TMDB."
+        : "Adicionado " + (v.addedText ? "em " + v.addedText : "recentemente") + ": o lançamento mais novo do catálogo.";
+      return why +
         (item.audio === "DUB" ? " Dublado." : item.audio === "LEG" ? " Legendado." : "");
     }
   });
@@ -1195,6 +1198,22 @@ function moveFocus(dir) {
   }
 }
 
+// "Voltar" de qualquer origem (controle, Esc, botão voltar do mouse): fecha o que está aberto, do mais de cima para o mais de baixo.
+var lastBackAt = 0;
+function goBack() {
+  if (isOpen("update-modal")) { closeUpdateModal(); return; }
+  var mc = closeMenus();
+  if (mc) { $(mc + "-btn").focus(); return; }
+  if (isOpen("app-modal")) { closeAppPicker(); return; }
+  if (isOpen("episode-modal")) { closeModal(); return; }
+  var a = document.activeElement;
+  if (a && a.tagName === "INPUT") { a.blur(); $("type-btn").focus(); return; }   // fecha o teclado
+  // na tela inicial o Voltar não fecha o app: só leva ao topo
+  window.scrollTo(0, 0);
+  var firstApp = document.querySelector(".app-card");
+  if (firstApp) firstApp.focus();
+}
+
 document.addEventListener("keydown", function (e) {
   var key = e.key;
   var code = e.keyCode;
@@ -1202,16 +1221,9 @@ document.addEventListener("keydown", function (e) {
   // Voltar do controle (461), Esc ou Backspace fora de campos de texto.
   var isBack = key === "Escape" || code === 461 || (key === "Backspace" && document.activeElement.tagName !== "INPUT");
   if (isBack) {
-    if (isOpen("update-modal")) { closeUpdateModal(); e.preventDefault(); return; }
-    var mc = closeMenus();
-    if (mc) { $(mc + "-btn").focus(); e.preventDefault(); return; }
-    if (isOpen("app-modal")) { closeAppPicker(); e.preventDefault(); return; }
-    if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
-    // na tela inicial o Voltar não fecha o app: só leva ao topo
+    lastBackAt = Date.now();
+    goBack();
     e.preventDefault();
-    window.scrollTo(0, 0);
-    var firstApp = document.querySelector(".app-card");
-    if (firstApp) firstApp.focus();
     return;
   }
 
@@ -1293,5 +1305,9 @@ document.addEventListener("keyup", function (e) { if (e.keyCode === 461) e.preve
 try {
   history.replaceState({ root: 1 }, "");
   history.pushState({ guard: 1 }, "");
-  window.addEventListener("popstate", function () { try { history.pushState({ guard: 1 }, ""); } catch (e) {} });
+  // o botão voltar do mouse (ou Alt+Seta) vira o mesmo "Voltar"; o que a tecla do controle já tratou não é repetido
+  window.addEventListener("popstate", function () {
+    try { history.pushState({ guard: 1 }, ""); } catch (e) {}
+    if (Date.now() - lastBackAt > 400) goBack();
+  });
 } catch (e) {}

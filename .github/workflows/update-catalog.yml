@@ -35,6 +35,7 @@ jobs:
           python catalog/update_from_map.py /tmp/maps.jsonl --stamp-new --write
           python catalog/enrich_tmdb.py
           python catalog/apply_listing_data.py catalog/cache/tmdb.jsonl --write
+          python catalog/fetch_trending.py
           python catalog/build_pages.py
       - name: Publicar no GitHub Pages
         run: python catalog/publish_pages.py

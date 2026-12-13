@@ -23,6 +23,7 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "catalog", "catalogo.json")
 OUT = os.path.join(ROOT, "site")
+TRENDING = os.path.join(ROOT, "catalog", "cache", "trending.json")   # gerado por fetch_trending.py
 
 FILE_SIZE = 72
 TMDB_PREFIX = "https://image.tmdb.org/t/p/w342"
@@ -73,6 +74,15 @@ def jsw(path, text):
 
 def dump(o):
     return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+
+
+def pick_featured(items, ranking):
+    """Primeiro titulo em alta no TMDB que existe no catalogo (mesmo tipo e mesmo id); None se nenhum."""
+    by_key = {("tv" if it.get("isSeries") else "movie", it["tmdb"]): it for it in items if it.get("tmdb")}
+    for kind, tid in ranking:
+        if (kind, tid) in by_key:
+            return by_key[(kind, tid)]
+    return None
 
 
 def main():
@@ -163,7 +173,14 @@ def main():
     # ---------- indice + destaques
     postered = [it for it in items if it.get("poster")]
     films = [it for it in postered if it["category"] == "filmes"]
-    main_item = films[0] if films else (postered[0] if postered else None)
+    try:
+        with open(TRENDING, encoding="utf-8") as f:
+            main_item = pick_featured(postered, json.load(f))
+    except (OSError, ValueError):
+        main_item = None
+    trending = main_item is not None
+    if not trending:   # sem lista do TMDB (ou nada em comum): o titulo mais novo do site
+        main_item = films[0] if films else (postered[0] if postered else None)
     pool = [it for it in postered[:400] if it is not main_item]
     side = [recs[it["id"]] for it in pool[::max(1, len(pool) // 12)][:12]]
     index = {
@@ -173,7 +190,7 @@ def main():
         "genres": [{"id": g["id"], "label": g["label"]} for g in data.get("genres", [])],
         "counts": counts,
         "s": sorted(shards),   # prefixos de busca que existem (sem arquivo = sem resultado, nao falha de rede)
-        "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side},
+        "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side, "trend": 1 if trending else 0},
     }
     jsw(os.path.join(OUT, "index.json"), dump(index))
 
