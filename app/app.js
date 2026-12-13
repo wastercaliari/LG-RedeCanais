@@ -19,18 +19,18 @@ var TOONS = "https://redetoons.cv/br/titles/"; // o id do título lá é o mesmo
 var TOONS_WATCH = "https://redetoons.cv/br/watch/"; // inicia o filme direto: /br/watch/<id TMDB>?type=movie
 
 var APPS = [
-  { id: "com.instantbits.cast.webvideo", name: "Web Video Caster", color: "#f97316" },
-  { id: "youtube.leanback.v4", name: "YouTube", color: "#ef4444" },
-  { id: "netflix", name: "Netflix", color: "#ef4444" },
-  { id: "amazon", name: "Prime Video", color: "#06b6d4" },
-  { id: "com.disney.disneyplus-prod", name: "Disney+", color: "#6366f1" },
-  { id: "com.webos.app.browser", name: "Navegador", color: "#60a5fa" },
-  { id: "com.palm.app.settings", name: "Configurações", color: "#64748b" }
+  { id: "com.instantbits.cast.webvideo", name: "Web Caster", icon: "cast" },
+  { id: "youtube.leanback.v4", name: "YouTube", icon: "monitor" },
+  { id: "netflix", name: "Netflix", icon: "film" },
+  { id: "amazon", name: "Prime Video", icon: "circleplay" },
+  { id: "com.disney.disneyplus-prod", name: "Disney+", icon: "tv" },
+  { id: "com.webos.app.browser", name: "Navegador", icon: "globe" },
+  { id: "com.palm.app.settings", name: "Ajustes", icon: "sliders" }
 ];
 
 var FAV_TAB = "__fav";
 var STOP_WORDS = ["de", "do", "da", "dos", "das", "o", "a", "os", "as", "e", "em", "um", "uma", "no", "na", "para", "com", "the", "of", "and", "to", "in", "on"];
-var DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+var DAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 var MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 var INDEX = null;
@@ -83,7 +83,7 @@ function showToast(msg) {
 
 // Atualizar catálogo (botão azul ou tecla D): só na SUA versão do app (precisa de app/localconfig.js).
 // A TV lê o mapa do site (1 requisição: o mesmo script traz filmes e séries) e manda ao relé (Cloudflare Worker), que grava no GitHub; o Actions faz o resto.
-// shortcut: sem barra de progresso nem retomada; se falhar, aperte de novo.
+// shortcut: sem barra de progresso nem retomada, se falhar aperta-se de novo; troque se o envio passar a demorar mais de um minuto.
 var LOCAL = window.LOCAL_CONFIG || {};   // { updateUrl: "...", updateKey: "..." }
 var updating = false, armedAt = 0;
 
@@ -101,7 +101,7 @@ function updateBox(msg) {
   if (!box) {
     box = document.createElement("pre");
     box.id = "probe-box";
-    box.style.cssText = "position:fixed;left:4%;right:4%;top:8%;z-index:99;background:#000;color:#0f0;padding:24px;font:24px monospace;white-space:pre-wrap;max-height:80%;overflow:hidden";
+    box.className = "update-box";
     document.body.appendChild(box);
   }
   box.style.display = "block";
@@ -135,7 +135,7 @@ function updateCatalog() {
   function say(m) { log += m + "\n"; updateBox(log); }
   function fail(m) { updating = false; say("\nERRO: " + m + "\n(Voltar fecha)"); }
 
-  say("1/2 lendo o mapa do site ...");
+  say("1/2 lendo o mapa do site");
   getText(SITE + "/mapafilmes.html", function (e1, html1) {
     if (e1) { fail("mapafilmes: " + e1); return; }
     var doc1 = new DOMParser().parseFromString(html1, "text/html"), script = "";
@@ -146,7 +146,7 @@ function updateCatalog() {
     if (!script) { fail("mapafilmes: script do mapa nao encontrado"); return; }
     say("   script do mapa: " + script.length + " caracteres");
     var payload = JSON.stringify({ t: "mapafilmes", script: script });
-    say("2/2 compactando ...");
+    say("2/2 compactando");
       gzipB64(payload, function (e3, b64) {
         if (e3) { fail(e3); return; }
         say("   " + Math.round(b64.length / 1024) + " KB para enviar");
@@ -171,18 +171,35 @@ function norm(s) {
   return s.replace(/[^a-z0-9]+/g, " ").replace(/^\s+|\s+$/g, "");
 }
 
-function svgIcon(path) {
-  var ns = "http://www.w3.org/2000/svg";
-  var s = document.createElementNS(ns, "svg");
+/* Ícones de linha, um só conjunto: 24x24, traço 1.75 (estilo lucide). */
+var ICONS = {
+  play: '<polygon points="7 4 19 12 7 20 7 4" fill="currentColor"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 13l4 4L19 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  cast: '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><polygon points="10 7 15 10 10 13 10 7" fill="currentColor"/>',
+  film: '<rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
+  circleplay: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/>',
+  tv: '<rect x="2" y="7" width="20" height="15" rx="2"/><path d="M17 2l-5 5-5-5"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
+  app: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  rain: '<path d="M17.5 14H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/><path d="M8 17v4M12 17v4M16 17v4"/>'
+};
+function icon(name) {
+  var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24");
-  var p = document.createElementNS(ns, "path");
-  p.setAttribute("d", path);
-  s.appendChild(p);
+  s.setAttribute("class", "ic");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = ICONS[name] || ICONS.app;
   return s;
 }
-var ICON_PLAY = "M8 5v14l11-7z";
-var ICON_ADD = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z";
-var ICON_CHECK = "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z";
+function slot(id, name) { $(id).appendChild(icon(name)); }
 
 /* ------------------------------------------------------------------ títulos (registros compactos) */
 
@@ -255,7 +272,7 @@ function loadData(name, src, cb) {
 function updateClock() {
   var now = new Date();
   $("clock").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-  $("date").textContent = DAYS[now.getDay()] + ", " + now.getDate() + " " + MONTHS[now.getMonth()];
+  $("date").textContent = DAYS[now.getDay()] + ", " + now.getDate() + " de " + MONTHS[now.getMonth()];
 }
 
 /* ------------------------------------------------------------------ luna / apps */
@@ -281,12 +298,12 @@ function launchApp(app, targetUrl) {
   if (targetUrl) params.params = { target: targetUrl };
 
   if (typeof PalmServiceBridge === "undefined") {
-    showToast("Abrindo " + app.name + "...");
+    showToast("Abrindo " + app.name);
     if (targetUrl) window.open(targetUrl, "_blank");
     return;
   }
 
-  showToast("Abrindo " + app.name + "...");
+  showToast("Abrindo " + app.name);
   lunaCall("luna://com.webos.applicationManager/launch", params, function (res) {
     if (!res || !res.returnValue) {
       setStatus("Não foi possível abrir " + app.name + " (" + (res && res.errorText ? res.errorText : "erro") + ")");
@@ -294,16 +311,131 @@ function launchApp(app, targetUrl) {
   });
 }
 
+/* ---- apps do usuário: adicionar/remover da linha "Meus aplicativos" ---- */
+var APPS_KEY = "mht_apps";
+var OWN_ID = "com.meu.hometv";
+// Apps conhecidos; só aparecem no seletor os que a TV confirma ter instalado (getAppLoadStatus).
+// shortcut: lista fixa de IDs conhecidos quando a TV nega listApps; acrescente aqui o que faltar.
+var KNOWN_APPS = [
+  { id: "com.webos.app.livetv", name: "TV ao vivo" },
+  { id: "com.webos.app.hdmi1", name: "HDMI 1" },
+  { id: "com.webos.app.hdmi2", name: "HDMI 2" },
+  { id: "com.webos.app.hdmi3", name: "HDMI 3" },
+  { id: "com.webos.app.hdmi4", name: "HDMI 4" },
+  { id: "com.webos.app.externalinput.av1", name: "AV" },
+  { id: "com.webos.app.externalinput.component", name: "Componente" },
+  { id: "com.webos.app.lgchannels", name: "LG Channels" },
+  { id: "com.webos.app.homeconnect", name: "Home Hub" },
+  { id: "com.webos.app.tvuserguide", name: "Guia do usuário" },
+  { id: "com.apple.appletv", name: "Apple TV" },
+  { id: "globoplay", name: "Globoplay" },
+  { id: "hbomax", name: "Max" },
+  { id: "spotify-beehive", name: "Spotify" },
+  { id: "tv.twitch.tv", name: "Twitch" },
+  { id: "pluto-tv", name: "Pluto TV" },
+  { id: "paramount-plus", name: "Paramount+" },
+  { id: "crunchyroll", name: "Crunchyroll" },
+  { id: "plex", name: "Plex" },
+  { id: "com.limelight.webos", name: "Moonlight" }
+];
+
+function getApps() { return load(APPS_KEY, null) || APPS; }
+function saveApps(list) { store(APPS_KEY, list); }
+
+function iconFor(app) {
+  if (app.icon) return app.icon;
+  for (var i = 0; i < APPS.length; i++) if (APPS[i].id === app.id) return APPS[i].icon;
+  return "app";
+}
+
 function renderApps() {
   var row = $("app-grid");
   row.innerHTML = "";
-  APPS.forEach(function (app) {
-    var btn = el("button", "app-card focusable", app.name);
-    btn.style.setProperty("--app-color", app.color);
+  getApps().forEach(function (app) {
+    var btn = el("button", "app-card focusable");
+    btn._app = app;
+    btn.appendChild(icon(iconFor(app)));
+    btn.appendChild(el("span", "", app.name));
     btn.addEventListener("click", function () { launchApp(app); });
     row.appendChild(btn);
   });
+  var add = el("button", "app-card app-add focusable");
+  add.appendChild(icon("add"));
+  add.appendChild(el("span", "", "Adicionar app"));
+  add.addEventListener("click", openAppPicker);
+  row.appendChild(add);
 }
+
+function removeApp(app) {
+  var list = getApps(), idx = 0;
+  for (var i = 0; i < list.length; i++) if (list[i].id === app.id) idx = i;
+  saveApps(list.filter(function (a) { return a.id !== app.id; }));
+  renderApps();
+  showToast("Removido: " + app.name);
+  var cards = document.querySelectorAll(".app-card");
+  cards[Math.min(idx, cards.length - 1)].focus();   // sempre existe o cartão "Adicionar app"
+}
+
+// Tenta a lista completa da TV; se ela negar, confere cada app conhecido sem abri-lo.
+function installedApps(cb) {
+  lunaCall("luna://com.webos.applicationManager/listApps", {}, function (res) {
+    if (res && res.returnValue && res.apps && res.apps.length) {
+      cb(res.apps.filter(function (a) { return a.visible !== false && !a.noWindow && a.id !== OWN_ID; })
+        .map(function (a) { return { id: a.id, name: a.title || a.id }; }), true);
+      return;
+    }
+    var found = [], left = KNOWN_APPS.length;
+    KNOWN_APPS.forEach(function (k) {
+      lunaCall("luna://com.webos.applicationManager/getAppLoadStatus", { appId: k.id }, function (r) {
+        if (r && r.exist) found.push(k);
+        left--;
+        if (left === 0) cb(found, false);
+      });
+    });
+  });
+}
+
+function openAppPicker() {
+  returnFocusEl = document.activeElement;
+  var list = $("app-picker");
+  list.innerHTML = "";
+  $("app-picker-sub").textContent = "Procurando apps instalados";
+  $("app-modal").classList.remove("hidden");
+  $("btn-close-apps").focus();
+  installedApps(function (apps, complete) {
+    var have = {};
+    getApps().forEach(function (a) { have[a.id] = true; });
+    var fresh = apps.filter(function (a) { return !have[a.id]; });
+    fresh.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+    $("app-picker-sub").textContent = fresh.length
+      ? (complete ? "Apps instalados nesta TV" : "Apps conhecidos que estão instalados nesta TV")
+      : "Nenhum app novo encontrado";
+    fresh.forEach(function (app) {
+      var b = el("button", "ep-btn focusable", app.name);
+      b.addEventListener("click", function () { addApp(app); });
+      list.appendChild(b);
+    });
+    var first = list.querySelector(".ep-btn");
+    if (first && isOpen("app-modal")) first.focus();
+  });
+}
+
+function closeAppPicker() {
+  $("app-modal").classList.add("hidden");
+  restoreFocus();
+}
+
+function addApp(app) {
+  saveApps(getApps().concat([{ id: app.id, name: app.name }]));
+  $("app-modal").classList.add("hidden");
+  returnFocusEl = null;
+  renderApps();
+  showToast("Adicionado: " + app.name);
+  var cards = document.querySelectorAll(".app-card");
+  for (var i = 0; i < cards.length; i++) { if (cards[i]._app && cards[i]._app.id === app.id) { cards[i].focus(); break; } }
+}
+
+$("btn-close-apps").addEventListener("click", closeAppPicker);
 
 /* ------------------------------------------------------------------ Minha Lista / histórico (guardados na TV) */
 
@@ -319,10 +451,10 @@ function toggleFav(item) {
   for (var i = 0; i < favs.length; i++) if (favs[i][0] === item.id) found = i;
   if (found === -1) {
     favs.unshift(item._rec);
-    showToast("Adicionado à Minha Lista: " + item.title);
+    showToast("Adicionado à Minha lista: " + item.title);
   } else {
     favs.splice(found, 1);
-    showToast("Removido da Minha Lista: " + item.title);
+    showToast("Removido da Minha lista: " + item.title);
   }
   store("mht_favs2", favs);
   renderTabs();
@@ -364,7 +496,7 @@ function buildHero(container, item, opts) {
 
   var actions = el("div", "hero-actions");
   var play = el("button", "btn btn-primary focusable");
-  play.appendChild(svgIcon(ICON_PLAY));
+  play.appendChild(icon("play"));
   play.appendChild(document.createTextNode(opts.playLabel));
   play.addEventListener("click", function () { onMediaSelect(item); });
   actions.appendChild(play);
@@ -384,8 +516,8 @@ function updateHeroFavButton() {
   if (!heroFavBtn || !heroMainItem) return;
   var on = isFav(heroMainItem.id);
   heroFavBtn.innerHTML = "";
-  heroFavBtn.appendChild(svgIcon(on ? ICON_CHECK : ICON_ADD));
-  heroFavBtn.appendChild(document.createTextNode(on ? "Na Minha Lista" : "Minha Lista"));
+  heroFavBtn.appendChild(icon(on ? "check" : "add"));
+  heroFavBtn.appendChild(document.createTextNode(on ? "Na minha lista" : "Minha lista"));
 }
 
 function renderHeroes() {
@@ -394,9 +526,9 @@ function renderHeroes() {
 
   buildHero($("hero-main"), heroMainItem, {
     wide: true,
-    tag: "EM DESTAQUE",
+    tag: "Em destaque",
     pillClass: "pill-accent",
-    playLabel: "Assistir Agora",
+    playLabel: "Assistir",
     fav: true,
     desc: function (item, v) {
       return "Adicionado " + (v.addedText ? "em " + v.addedText : "recentemente") + ": o lançamento mais novo do catálogo." +
@@ -411,67 +543,150 @@ function renderHeroes() {
   var isLast = !!(last && sideItem && sideItem.id === last.id);
   buildHero($("hero-side"), sideItem, {
     wide: false,
-    tag: isLast ? "CONTINUAR ASSISTINDO" : "SUGESTÃO DO DIA",
+    tag: isLast ? "Continuar assistindo" : "Sugestão do dia",
     pillClass: "pill-blue",
     playLabel: isLast ? "Retomar" : "Assistir",
     fav: false,
-    desc: function () { return isLast ? "O último título que você abriu." : "Uma sugestão para hoje."; }
+    desc: function () { return isLast ? "O último título que você abriu" : "Uma sugestão para hoje"; }
   });
 }
 
 /* ------------------------------------------------------------------ abas, gêneros e listas */
 
-function renderTabs() {
-  var tabs = $("cat-tabs");
-  tabs.innerHTML = "";
+/* ------------------------------------------------------------------ menus de tipo e gênero */
 
-  function addTab(id, label) {
-    var btn = el("button", "tab-btn focusable" + (id === activeCategory && !searchQuery ? " active" : ""), label);
-    btn.setAttribute("role", "tab");
-    btn.addEventListener("click", function () {
+function closeMenus() {
+  var closed = "";
+  ["type", "genre"].forEach(function (k) {
+    var m = $(k + "-menu");
+    if (!m.classList.contains("hidden")) {
+      m.classList.add("hidden");
+      $(k + "-btn").setAttribute("aria-expanded", "false");
+      closed = closed || k;
+    }
+  });
+  return closed;   // qual menu estava aberto ("" se nenhum)
+}
+
+function openMenuKey() {
+  if (!$("type-menu").classList.contains("hidden")) return "type";
+  if (!$("genre-menu").classList.contains("hidden")) return "genre";
+  return "";
+}
+
+function toggleMenu(k) {
+  var m = $(k + "-menu"), wasOpen = !m.classList.contains("hidden");
+  closeMenus();
+  if (wasOpen) return;
+  m.classList.remove("hidden");
+  $(k + "-btn").setAttribute("aria-expanded", "true");
+  var sel = m.querySelector('[aria-checked="true"]') || m.querySelector(".menu-item");
+  if (sel) sel.focus();
+  m.scrollIntoView({ block: "nearest" });
+}
+
+function menuItem(text, count, selected) {
+  var b = el("button", "menu-item focusable");
+  b.setAttribute("role", "menuitemradio");
+  b.setAttribute("aria-checked", selected ? "true" : "false");
+  b.appendChild(el("span", "menu-text", text));
+  if (count !== null && count !== undefined) b.appendChild(el("span", "menu-count", count.toLocaleString("pt-BR")));
+  var ck = el("span", "menu-check");
+  if (selected) ck.appendChild(icon("check"));
+  b.appendChild(ck);
+  return b;
+}
+
+function renderTabs() {
+  var menu = $("type-menu");
+  menu.innerHTML = "";
+  var label = "";
+  function addType(id, text, count) {
+    var sel = id === activeCategory && !searchQuery;
+    if (sel) label = text;
+    var b = menuItem(text, count, sel);
+    b.addEventListener("click", function () {
       activeCategory = id;
       searchQuery = "";
       $("search-input").value = "";
+      syncSearchClear();
       renderTabs();
       openCurrentList();
-      var again = $("cat-tabs").querySelector(".tab-btn.active");
-      if (again) again.focus();
+      closeMenus();
+      $("type-btn").focus();
     });
-    tabs.appendChild(btn);
+    menu.appendChild(b);
   }
-
-  INDEX.categories.forEach(function (cat) {
-    addTab(cat.id, cat.label + " (" + cat.count.toLocaleString("pt-BR") + ")");
-  });
-  addTab(FAV_TAB, "Minha Lista (" + getFavs().length + ")");
+  INDEX.categories.forEach(function (cat) { addType(cat.id, cat.label, cat.count); });
+  addType(FAV_TAB, "Minha lista", getFavs().length);
+  $("type-label").textContent = searchQuery ? "Busca" : label;
   renderGenres();
 }
 
-/* Gêneros: chips de acesso rápido (combinam com a categoria ativa). */
+/* Gêneros: menu que combina com o tipo ativo. */
 function renderGenres() {
-  var box = $("genre-chips");
-  box.innerHTML = "";
+  var wrap = $("genre-wrap"), menu = $("genre-menu");
+  menu.innerHTML = "";
   var counts = (INDEX.counts || {})[activeCategory];
-  if (!counts || searchQuery || activeCategory === FAV_TAB) { box.classList.add("hidden"); return; }
-  box.classList.remove("hidden");
+  if (!counts || searchQuery || activeCategory === FAV_TAB) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  if (activeGenre && !counts[activeGenre]) activeGenre = "";
 
-  box.appendChild(el("span", "chips-label", "Gêneros"));
-  function addChip(id, label) {
-    var chip = el("button", "chip focusable" + (id === activeGenre ? " active" : ""), label);
-    chip.addEventListener("click", function () {
+  var label = "Todos";
+  function addGenre(id, text, count) {
+    var sel = id === activeGenre;
+    if (sel) label = text;
+    var b = menuItem(text, count, sel);
+    b.addEventListener("click", function () {
       activeGenre = id;
       renderGenres();
       openCurrentList();
-      var again = $("genre-chips").querySelector(".chip.active");
-      if (again) again.focus();
+      closeMenus();
+      $("genre-btn").focus();
     });
-    box.appendChild(chip);
+    menu.appendChild(b);
   }
-  addChip("", "Todos");
+  addGenre("", "Todos", null);
   (INDEX.genres || []).forEach(function (g) {
-    if (counts[g.id]) addChip(g.id, g.label + " (" + counts[g.id].toLocaleString("pt-BR") + ")");
+    if (counts[g.id]) addGenre(g.id, g.label, counts[g.id]);
   });
-  if (activeGenre && !counts[activeGenre]) activeGenre = "";
+  $("genre-label").textContent = label;
+}
+
+function syncSearchClear() {
+  $("search-clear").classList.toggle("hidden", !$("search-input").value);
+}
+
+function initChrome() {
+  slot("search-ic", "search");
+  $("search-clear").appendChild(icon("close"));
+  $("type-btn").appendChild(icon("down"));
+  $("genre-btn").appendChild(icon("down"));
+  $("type-btn").addEventListener("click", function () { toggleMenu("type"); });
+  $("genre-btn").addEventListener("click", function () { toggleMenu("genre"); });
+  $("search-clear").addEventListener("click", function () {
+    var inp = $("search-input");
+    inp.value = "";
+    inp.dispatchEvent(new Event("input"));
+    inp.focus();
+  });
+}
+
+/* clima do cabeçalho: só aparece se a sua cópia do app (localconfig.js) tiver weather: { city, lat, lon } */
+function loadWeather() {
+  var w = (window.LOCAL_CONFIG || {}).weather;
+  if (!w) return;
+  fetchJSON("https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon + "&current=temperature_2m,weather_code", function (d) {
+    if (!d || !d.current) return;
+    var code = d.current.weather_code, name = "cloud";
+    if (code === 0 || code === 1) name = "sun";
+    else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) name = "rain";
+    $("weather-ic").innerHTML = "";
+    $("weather-ic").appendChild(icon(name));
+    $("weather-temp").textContent = Math.round(d.current.temperature_2m) + "°";
+    $("weather-city").textContent = w.city;
+    $("weather").classList.remove("hidden");
+  });
 }
 
 /* Lista atual: { id, kind: "chunks"|"rows", key, total, rows, nextFile, shown, busy, ended } */
@@ -509,14 +724,14 @@ function showMore() {
   if (L.rows.length < want && !L.ended) {
     // faltam registros: busca o próximo arquivo da lista
     L.busy = true;
-    $("load-status").textContent = "Carregando...";
+    $("load-status").textContent = "Carregando";
     var n = L.nextFile;
     loadData("l:" + L.key + "/" + n, "l/" + L.key + "/" + n + ".json", function (rows) {
       if (listState !== L) return;
       L.busy = false;
       if (rows === null) {
         L.retryAt = Date.now() + 5000;
-        $("load-status").textContent = "Sem conexão com o catálogo. Tentando de novo...";
+        $("load-status").textContent = "Sem conexão com o catálogo, tentando de novo";
         setTimeout(function () { if (listState === L) showMore(); }, 5000);
         return;
       }
@@ -557,7 +772,7 @@ function maybeMore() {
 function makeFallback(item) {
   var h = hash(item.title) % 360;
   var f = el("div", "media-fallback");
-  f.style.background = "linear-gradient(145deg, hsl(" + h + ",45%,24%) 0%, hsl(" + ((h + 40) % 360) + ",50%,9%) 100%)";
+  f.style.background = "linear-gradient(145deg, hsl(" + h + ",18%,20%) 0%, hsl(" + h + ",20%,10%) 100%)";   // mesmo tom, só mais escuro
   f.appendChild(el("span", "", item.title.charAt(0).toUpperCase()));
   return f;
 }
@@ -584,7 +799,7 @@ function makeCard(item) {
   var box = el("div", "media-info");
   box.appendChild(el("div", "media-title", item.title));
   box.appendChild(el("div", "media-meta", v.meta));
-  box.appendChild(el("div", "media-more", (isFav(item.id) ? "★ Na lista · " : "") + "OK abrir · Amarelo favoritar"));
+  box.appendChild(el("div", "media-more", (isFav(item.id) ? "Na lista · " : "") + "OK abrir · amarelo favoritar"));
   card.appendChild(box);
 
   card.addEventListener("click", function () { onMediaSelect(item); });
@@ -635,7 +850,7 @@ function runSearch(q) {
   var my = ++listSeq;
   listState = null;                                 // para uma lista antiga ainda carregando não escrever na tela
   $("catalog-grid").innerHTML = "";
-  $("load-status").textContent = "Buscando...";
+  $("load-status").textContent = "Buscando";
   loadData("s:" + pre, "s/" + pre + ".json", function (rows) {
     if (my !== listSeq) return; // outra busca/lista começou
     if (rows === null) {
@@ -660,7 +875,7 @@ function openInApp(url) {
   try {
     sessionStorage.setItem("mht_return", JSON.stringify({ cat: activeCategory, genre: activeGenre, q: searchQuery, t: Date.now() }));
   } catch (e) {}
-  showToast("Abrindo em tela cheia...");
+  showToast("Abrindo em tela cheia");
   setTimeout(function () { window.location.href = url; }, 150);
 }
 
@@ -721,7 +936,7 @@ function openEpisodeModal(item) {
     (v.addedText ? "Adicionado em " + v.addedText + " · " : "") +
     (item.episodes && item.episodes.length
       ? "selecione um episódio para iniciar."
-      : "abra a página no Navegador para assistir.");
+      : "abra a página no navegador para assistir");
 
   var descEl = $("modal-desc");
   descEl.className = "modal-desc" + (item.description ? "" : " muted");
@@ -777,6 +992,7 @@ function closeModal(keepFocus) {
 $("btn-close-modal").addEventListener("click", function () { closeModal(); });
 $("search-input").addEventListener("input", function (e) {
   var value = e.target.value;
+  syncSearchClear();
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(function () {
     searchQuery = value.replace(/^\s+|\s+$/g, "");
@@ -789,6 +1005,9 @@ $("search-input").addEventListener("input", function (e) {
 function isOpen(id) { return !$(id).classList.contains("hidden"); }
 
 function navScope() {
+  var mk = openMenuKey();
+  if (mk) return $(mk + "-menu");
+  if (isOpen("app-modal")) return $("app-modal");
   if (isOpen("episode-modal")) return $("episode-modal");
   return $("screen");
 }
@@ -802,7 +1021,7 @@ function layoutRect(node) {
 function ensureVisible(node) {
   var scope = navScope();
   if (scope !== $("screen")) return;
-  if (!$("catalog-grid").contains(node) && !$("cat-tabs").contains(node) && !$("genre-chips").contains(node) && node.id !== "search-input") {
+  if (!$("catalog-grid").contains(node) && !$("filters").contains(node)) {
     window.scrollTo(0, 0);
     return;
   }
@@ -874,6 +1093,9 @@ document.addEventListener("keydown", function (e) {
   if (isBack) {
     var pb = $("probe-box");
     if (pb && pb.style.display === "block") { pb.style.display = "none"; armedAt = 0; e.preventDefault(); return; }
+    var mc = closeMenus();
+    if (mc) { $(mc + "-btn").focus(); e.preventDefault(); return; }
+    if (isOpen("app-modal")) { closeAppPicker(); e.preventDefault(); return; }
     if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
     return;
   }
@@ -883,6 +1105,7 @@ document.addEventListener("keydown", function (e) {
   // Botão amarelo (405) ou F: favoritar o cartão em foco.
   if (code === 405 || ((key === "f" || key === "F") && document.activeElement.tagName !== "INPUT")) {
     var a = document.activeElement;
+    if (a && a._app) { removeApp(a._app); e.preventDefault(); return; }
     if (a && a._item) {
       var focusedId = a._item.id;
       toggleFav(a._item);
@@ -907,10 +1130,10 @@ document.addEventListener("keydown", function (e) {
 
 // O índice (pequeno) vem sempre fresco; o resto usa a versão dele para não pegar cache antigo.
 function boot() {
-  setStatus("Carregando catálogo...");
+  setStatus("Carregando catálogo");
   fetchJSON(DATA_BASE + "index.json?t=" + Math.floor(Date.now() / 300000), function (index) {
     if (!index) {
-      setStatus("Sem conexão com o catálogo. Verifique a internet da TV; tentando de novo...");
+      setStatus("Sem conexão com o catálogo. Verifique a internet da TV");
       setTimeout(boot, 8000);
       return;
     }
@@ -932,7 +1155,7 @@ function start(index) {
       "Catálogo: " + INDEX.total.toLocaleString("pt-BR") + " títulos · atualizado " +
       pad2(dt.getDate()) + "/" + pad2(dt.getMonth() + 1) + " " + pad2(dt.getHours()) + ":" + pad2(dt.getMinutes());
   }
-  setStatus("Use as setas do controle remoto e OK para abrir.");
+  setStatus("");
   renderHeroes();
   renderTabs();
   openCurrentList();
@@ -942,5 +1165,8 @@ function start(index) {
 
 updateClock();
 setInterval(updateClock, 15000);
+initChrome();
+loadWeather();
+setInterval(loadWeather, 30 * 60 * 1000);   // a TV fica ligada o dia todo
 renderApps();
 boot();

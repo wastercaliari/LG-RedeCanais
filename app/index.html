@@ -5,33 +5,35 @@
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
   <title>Minha Home TV</title>
   <!-- Fontes do design (Stitch). Se a TV estiver offline, cai nas fontes do sistema. -->
-  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Commissioner:wght@400;500;600&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Commissioner:wght@400;500&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="screen" id="screen">
 
-    <!-- Topo: marca, dica do controle, data e relógio -->
+    <!-- Topo: marca, clima e data, relógio -->
     <header class="topbar">
       <div class="topbar-left">
-        <div class="brand-row">
-          <h1 class="brand">Minha Home TV</h1>
-          <span class="pill pill-blue">STREAMING</span>
+        <h1 class="brand">Minha Home TV</h1>
+        <p id="status-msg" class="subtitle">Carregando catálogo</p>
+        <div class="keys" aria-hidden="true">
+          <span class="key"><i class="key-dot"></i>Minha lista</span>
+          <span class="key"><span class="key-cap">OK</span>Abrir</span>
+          <span class="key"><span class="key-cap">Voltar</span>Fechar</span>
         </div>
-        <p id="status-msg" class="subtitle">Carregando catálogo...</p>
       </div>
       <div class="topbar-right">
-        <span id="catalog-meta" class="meta"></span>
-        <div class="clock-box">
-          <time id="clock" class="clock">--:--</time>
-          <span id="date" class="clock-date"></span>
+        <div class="info-pill">
+          <span id="weather" class="weather hidden"><span id="weather-ic" class="ic-slot"></span><span id="weather-temp" class="weather-temp"></span><span id="weather-city" class="weather-city"></span></span>
+          <span id="date" class="date"></span>
         </div>
+        <time id="clock" class="clock">--:--</time>
       </div>
     </header>
 
-    <!-- Meus Aplicativos -->
-    <section class="section" aria-label="Meus Aplicativos">
-      <h2 class="section-label">Meus Aplicativos</h2>
+    <!-- Meus aplicativos -->
+    <section class="section" aria-label="Meus aplicativos">
+      <h2 class="section-label">Meus aplicativos</h2>
       <div id="app-grid" class="apps-row"></div>
     </section>
 
@@ -42,37 +44,68 @@
     </section>
 
     <!-- Catálogo -->
-    <section class="section catalog-section" aria-label="Catálogo por categorias">
+    <section class="section catalog-section" aria-label="Catálogo">
       <div class="catalog-header">
         <h2 class="section-title">Catálogo</h2>
-        <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar título..." />
+        <div id="filters" class="filters">
+          <div class="search-wrap">
+            <span id="search-ic" class="search-ic ic-slot"></span>
+            <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar" aria-label="Buscar no catálogo" />
+            <button id="search-clear" class="search-clear focusable hidden" aria-label="Limpar busca"></button>
+          </div>
+          <div class="menu-wrap">
+            <button id="type-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="type-menu">
+              <span class="menu-key">Tipo:</span><span id="type-label" class="menu-val"></span>
+            </button>
+            <div id="type-menu" class="menu hidden" role="menu" aria-label="Tipo de título"></div>
+          </div>
+          <div id="genre-wrap" class="menu-wrap hidden">
+            <button id="genre-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="genre-menu">
+              <span class="menu-key">Gênero:</span><span id="genre-label" class="menu-val"></span>
+            </button>
+            <div id="genre-menu" class="menu hidden" role="menu" aria-label="Gênero"></div>
+          </div>
+        </div>
       </div>
-      <div id="cat-tabs" class="tabs" role="tablist"></div>
-      <div id="genre-chips" class="chips" aria-label="Gêneros"></div>
       <div id="catalog-grid" class="catalog-grid"></div>
       <div id="load-status" class="load-status"></div>
     </section>
-    <footer class="credits">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Capas, descrições e gêneros: themoviedb.org.</footer>
+    <footer class="credits">
+      <span id="catalog-meta" class="meta"></span>
+      <span>Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Capas, descrições e gêneros: themoviedb.org.</span>
+    </footer>
   </main>
 
   <!-- Aviso rápido -->
   <div id="toast" class="toast hidden" role="status"><span id="toast-text"></span></div>
 
-  <!-- Modal de Episódios -->
+  <!-- Seletor de apps instalados -->
+  <div id="app-modal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <h2 class="modal-title">Adicionar app</h2>
+      <p id="app-picker-sub" class="subtitle"></p>
+      <div id="app-picker" class="episode-list app-picker"></div>
+      <div class="modal-actions">
+        <button id="btn-close-apps" class="btn focusable">Voltar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detalhes do título -->
   <div id="episode-modal" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header">
-        <img id="modal-poster" class="modal-poster" src="" alt="" />
+        <img id="modal-poster" class="modal-poster" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" />
         <div class="modal-head-text">
-          <span id="modal-cat" class="pill pill-blue"></span>
+          <span id="modal-cat" class="modal-meta"></span>
           <h2 id="modal-title" class="modal-title"></h2>
           <p id="modal-subtitle" class="subtitle"></p>
           <p id="modal-desc" class="modal-desc"></p>
           <div class="modal-actions">
-            <button id="btn-watch-toons" class="btn btn-primary focusable hidden">Assistir no RedeToons (direto)</button>
-            <button id="btn-open-browser" class="btn btn-primary focusable">Assistir (navegador da TV)</button>
+            <button id="btn-watch-toons" class="btn btn-primary focusable hidden">Assistir no RedeToons</button>
+            <button id="btn-open-browser" class="btn btn-primary focusable">Assistir no navegador da TV</button>
             <button id="btn-open-toons" class="btn focusable hidden">Tentar no RedeToons</button>
-            <button id="btn-open-app" class="btn focusable">Tela cheia no app (precisa de mouse/Magic Remote)</button>
+            <button id="btn-open-app" class="btn focusable">Tela cheia no app, só com mouse</button>
             <button id="btn-close-modal" class="btn focusable">Voltar</button>
           </div>
         </div>
