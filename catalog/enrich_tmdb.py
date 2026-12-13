@@ -24,6 +24,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
+from jsonio import write_json
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "catalog", "catalogo.json")
 CACHE_DIR = os.path.join(ROOT, "catalog", "cache")
@@ -191,7 +193,7 @@ def main():
                 cache[item["id"]] = res
             done[0] += 1
             if not sample and done[0] % 500 == 0:
-                json.dump(cache, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
+                write_json(CACHE, cache, separators=(",", ":"))
                 rate = done[0] / (time.time() - t0)
                 print(f"  {done[0]}/{len(todo)} ({rate:.1f}/s)", flush=True)
         return item, res
@@ -212,7 +214,7 @@ def main():
             print(f"  {i['title'][:55]:55} {tag}")
         return
 
-    json.dump(cache, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
+    write_json(CACHE, cache, separators=(",", ":"))
     with open(out_path, "w", encoding="utf-8") as f:
         for iid, r in cache.items():
             if not r.get("tmdb"):

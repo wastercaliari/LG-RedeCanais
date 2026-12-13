@@ -3,15 +3,15 @@
 
 Entrada : catalog/catalogo.json (fonte completa; NAO vai para a TV)
 Saida   : site/   (publicado no GitHub Pages; nao vai dentro do app)
-    index.js              indice pequeno: categorias, generos, contagens, destaques
-    l/<cat>/<n>.js        listas por categoria, 72 titulos por arquivo, ja ordenadas (mais novo primeiro)
-    l/<cat>/<genero>/<n>.js   idem, filtradas por genero
-    d/<xx>.js             detalhes [link, descricao, episodios, id TMDB], agrupados pelos 2 primeiros caracteres do id
-    s/<xx>.js             indice de busca por prefixo de palavra (2 primeiras letras)
+    index.json            indice pequeno: categorias, generos, contagens, destaques
+    l/<cat>/<n>.json      listas por categoria, 72 titulos por arquivo, ja ordenadas (mais novo primeiro)
+    l/<cat>/<genero>/<n>.json   idem, filtradas por genero
+    d/<xx>.json           detalhes {id: [link, descricao, episodios, id TMDB]}, por 2 primeiros caracteres do id
+    s/<xx>.json           indice de busca por prefixo de palavra (2 primeiras letras)
 
 Registro de titulo (array):  [id, titulo, capa, ano, adicionado, audio, qualidade, serie, categoria]
   capa = caminho apos https://image.tmdb.org/t/p/w342 (ou URL completa); adicionado = segundos unix (0 = sem data)
-Os .js sao "JSONP" (window.__L / __D / __S) para funcionarem em file://, na TV e em qualquer hospedagem.
+Sao JSON puro (nada executavel): o app le com XMLHttpRequest + JSON.parse; quem publicar arquivos no Pages nao roda codigo nas TVs.
 """
 import json
 import os
@@ -78,7 +78,6 @@ def main():
     data = json.load(open(SRC, encoding="utf-8"))
     items = data["items"]
     cat_labels = {c["id"]: c["label"] for c in data["categories"]}
-    genre_labels = {g["id"]: g["label"] for g in data.get("genres", [])}
 
     for i, it in enumerate(items):
         it["_n"] = i
@@ -113,8 +112,7 @@ def main():
         nonlocal files
         for n in range(0, max(1, (len(rows) + FILE_SIZE - 1) // FILE_SIZE)):
             chunk = rows[n * FILE_SIZE:(n + 1) * FILE_SIZE]
-            jsw(os.path.join(OUT, "l", key_path, f"{n}.js"),
-                f'window.__L("{key_path}/{n}",{dump(chunk)});\n')
+            jsw(os.path.join(OUT, "l", key_path, f"{n}.json"), dump(chunk))
             files += 1
 
     counts = {}
@@ -135,10 +133,10 @@ def main():
     # ---------- detalhes (link, descricao, episodios)
     det = {}
     for it in items:
-        eps = [[e["label"], rel(e["pageUrl"]), e.get("streamUrl", "")] for e in it.get("episodes", [])]
+        eps = [[e["label"], rel(e["pageUrl"])] for e in it.get("episodes", [])]
         det.setdefault(it["id"][:2], {})[it["id"]] = [rel(it["pageUrl"]), it.get("description", ""), eps, it.get("tmdb", 0)]
     for pre, body in det.items():
-        jsw(os.path.join(OUT, "d", pre + ".js"), f"Object.assign(window.DET=window.DET||{{}},{dump(body)});\n")
+        jsw(os.path.join(OUT, "d", pre + ".json"), dump(body))
 
     # ---------- busca por prefixo de palavra
     shards = {}
@@ -149,7 +147,7 @@ def main():
                 seen.add(tok[:2])
                 shards.setdefault(tok[:2], []).append(recs[it["id"]])
     for pre, rows in shards.items():
-        jsw(os.path.join(OUT, "s", pre + ".js"), f'window.__S("{pre}",{dump(rows)});\n')
+        jsw(os.path.join(OUT, "s", pre + ".json"), dump(rows))
 
     # ---------- indice + destaques
     postered = [it for it in items if it.get("poster")]
@@ -166,7 +164,7 @@ def main():
         "s": sorted(shards),   # prefixos de busca que existem (sem arquivo = sem resultado, nao falha de rede)
         "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side},
     }
-    jsw(os.path.join(OUT, "index.js"), f"window.CATALOG_INDEX={dump(index)};\n")
+    jsw(os.path.join(OUT, "index.json"), dump(index))
 
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
     print(f"{len(items)} titulos | listas: {files} arquivos | detalhes: {len(det)} | busca: {len(shards)} | "

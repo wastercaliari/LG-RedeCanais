@@ -21,6 +21,8 @@ import re
 import sys
 import time
 
+from jsonio import write_json
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "catalog", "catalogo.json")
 BASE = "https://www.redecanais.bi"
@@ -80,8 +82,37 @@ def main():
 
     data = json.load(open(CATALOG, encoding="utf-8"))
     items = data["items"]
+    new_films, new_series, fixed, seen = merge(items, films, series, stamp)
+    print(f"reclassificados de Filmes para Series (vem do mapa completo): {fixed}")
+
+    missing = [i for i in items if i["id"] not in seen]
+    print(f"novos: {new_films} filmes/series do mapa de filmes + {new_series} do mapa completo")
+    print(f"no catalogo mas fora dos mapas: {len(missing)}" + (" (serao removidos: --prune)" if prune else " (mantidos)"))
+    if prune and missing and len(seen) < 0.9 * len(items):
+        sys.exit(f"ERRO: o mapa tem {len(seen)} titulos e o catalogo {len(items)}. Exportacao incompleta? --prune cancelado, nada foi alterado.")
+    if prune and missing:
+        keep = seen
+        data["items"] = items = [i for i in items if i["id"] in keep]
+
+    counts = {}
+    for i in items:
+        counts[i["category"]] = counts.get(i["category"], 0) + 1
+    data["categories"] = [{"id": c, "label": LABELS[c], "count": counts[c]} for c in LABELS if counts.get(c)]
+    print("categorias:", ", ".join(f"{c['label']} {c['count']}" for c in data["categories"]), "| total", len(items))
+
+    if "--write" not in sys.argv:
+        print("(simulacao; use --write para gravar)")
+        return
+    data["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    write_json(CATALOG, data, ensure_ascii=False, separators=(",", ":"))
+    print("catalogo.json atualizado. Proximo: enrich_tmdb.py, apply_listing_data.py, build_pages.py")
+
+
+def merge(items, films, series, stamp=False, now=None):
+    """Inclui no catalogo (lista `items`, alterada no lugar) o que os mapas trazem de novo e corrige o que o mapa
+    completo diz ser serie. Devolve (novos do mapa de filmes, novos do mapa completo, reclassificados, ids vistos)."""
     known = {i["id"]: i for i in items}
-    now = int(time.time())
+    now = now or int(time.time())
     new_films = new_series = 0
     seen = set()
 
@@ -122,33 +153,11 @@ def main():
     for it in items:
         if it["id"] in series_ids and (it["category"] == "filmes" or not it.get("isSeries")):
             it["category"], it["categoryLabel"], it["isSeries"], it["catGuess"] = "series", "Séries", True, True
-            for k in ("poster", "genres", "year", "description"):
+            for k in ("poster", "genres", "year", "description", "tmdb"):   # tudo o que veio do TMDB como filme
                 it.pop(k, None)
             it["poster"] = ""
             fixed += 1
-    print(f"reclassificados de Filmes para Series (vem do mapa completo): {fixed}")
-
-    missing = [i for i in items if i["id"] not in seen]
-    print(f"novos: {new_films} filmes/series do mapa de filmes + {new_series} do mapa completo")
-    print(f"no catalogo mas fora dos mapas: {len(missing)}" + (" (serao removidos: --prune)" if prune else " (mantidos)"))
-    if prune and missing and len(seen) < 0.9 * len(items):
-        sys.exit(f"ERRO: o mapa tem {len(seen)} titulos e o catalogo {len(items)}. Exportacao incompleta? --prune cancelado, nada foi alterado.")
-    if prune and missing:
-        keep = seen
-        data["items"] = items = [i for i in items if i["id"] in keep]
-
-    counts = {}
-    for i in items:
-        counts[i["category"]] = counts.get(i["category"], 0) + 1
-    data["categories"] = [{"id": c, "label": LABELS[c], "count": counts[c]} for c in LABELS if counts.get(c)]
-    print("categorias:", ", ".join(f"{c['label']} {c['count']}" for c in data["categories"]), "| total", len(items))
-
-    if "--write" not in sys.argv:
-        print("(simulacao; use --write para gravar)")
-        return
-    data["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
-    json.dump(data, open(CATALOG, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("catalogo.json atualizado. Proximo: enrich_tmdb.py, apply_listing_data.py, build_pages.py")
+    return new_films, new_series, fixed, seen
 
 
 if __name__ == "__main__":

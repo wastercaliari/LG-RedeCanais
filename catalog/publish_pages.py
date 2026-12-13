@@ -5,7 +5,7 @@ A branch e recriada a cada publicacao (um unico commit), entao os dados nao inch
 Uso:  python catalog/publish_pages.py
 """
 import os
-import re
+import json
 import shutil
 import subprocess
 import sys
@@ -25,11 +25,15 @@ def run(args, cwd):
 
 
 def main():
-    if not os.path.exists(os.path.join(SITE, "index.js")):
-        sys.exit("site/index.js nao existe. Rode catalog/build_pages.py antes.")
-    total = re.search(r'"total":(\d+)', open(os.path.join(SITE, "index.js"), encoding="utf-8").read())
-    if not total or int(total.group(1)) < MIN_TITLES:
-        sys.exit(f"ERRO: site/index.js indica {total.group(1) if total else '?'} titulos (minimo {MIN_TITLES}). Nada foi publicado.")
+    if not os.path.exists(os.path.join(SITE, "index.json")):
+        sys.exit("site/index.json nao existe. Rode catalog/build_pages.py antes.")
+    try:
+        with open(os.path.join(SITE, "index.json"), encoding="utf-8") as f:
+            total = int(json.load(f).get("total", 0))
+    except ValueError:
+        total = 0
+    if total < MIN_TITLES:
+        sys.exit(f"ERRO: site/index.json indica {total} titulos (minimo {MIN_TITLES}). Nada foi publicado.")
     remote = run(["git", "remote", "get-url", "origin"], ROOT)
     tmp = tempfile.mkdtemp(prefix="pages_")
     try:
@@ -43,7 +47,7 @@ def main():
         run(["git", "push", "-f", "-q", "origin", "gh-pages"], tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print("publicado. Em ~1 minuto: https://wastercaliari.github.io/LG-RedeCanais/index.js")
+    print("publicado. Em ~1 minuto: https://wastercaliari.github.io/LG-RedeCanais/index.json")
 
 
 if __name__ == "__main__":

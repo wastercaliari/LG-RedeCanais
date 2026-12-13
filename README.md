@@ -1,7 +1,7 @@
 # Minha Home TV (webOS)
 
 Tela inicial própria para a TV LG (`192.168.100.57`): catálogo com capas, gêneros, busca e Minha Lista.
-HTML/CSS/JS puros, sem dependências, pensado para o navegador antigo do webOS.
+HTML/CSS/JS puros, sem dependências. A TV (65NU850BPSA, firmware 43.22.26) roda Chrome 132 segundo medição feita por SSH, então aceita JS e CSS modernos; o código segue simples por escolha, não por limitação.
 
 ## Como funciona
 
@@ -21,8 +21,9 @@ HTML/CSS/JS puros, sem dependências, pensado para o navegador antigo do webOS.
 | `catalog/update_from_map.py` | compara os mapas do site com o catálogo e inclui o que for novo |
 | `catalog/enrich_tmdb.py` | consulta o TMDB (capa, descrição, gêneros, ano); usa cache, só o que é novo |
 | `catalog/apply_listing_data.py` | aplica os dados ao catálogo e classifica as séries (anime, desenho, novela, dorama) |
-| `catalog/build_pages.py` | gera `site/` (listas paginadas, detalhes, busca, índice) |
-| `catalog/publish_pages.py` | publica `site/` na branch `gh-pages` (GitHub Pages) |
+| `catalog/build_pages.py` | gera `site/` em JSON puro (listas paginadas, detalhes, busca, índice) |
+| `catalog/publish_pages.py` | publica `site/` na branch `gh-pages` (GitHub Pages); recusa catálogo com menos de 10 mil títulos |
+| `catalog/jsonio.py` | gravação segura (arquivo temporário + troca), para um corte no meio não estragar o catálogo |
 | `tests/` | testes do casamento com o TMDB, classificação, leitura dos mapas e trava do pacote |
 | `catalog/edge_map_export.js` | exporta os mapas do site a partir do Edge (o site bloqueia nuvem e clientes HTTP) |
 | `.env` | `TMDB_READ_TOKEN` / `TMDB_API_KEY` (não versionado) |

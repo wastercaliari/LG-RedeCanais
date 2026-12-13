@@ -1,5 +1,5 @@
 // Minha Home TV — lógica da tela inicial.
-// Escrito em ES5 (var/function) para rodar no navegador das TVs webOS.
+// JS simples (var/function), sem dependências. A TV usa Chrome 132 e aceitaria JS moderno; o estilo simples é escolha, não limite.
 //
 // Os dados NÃO vêm de um catálogo único: o app carrega só um índice pequeno (data/index.js) e busca as listas,
 // os detalhes e a busca em arquivos pequenos, sob demanda, conforme o usuário navega e rola a tela.
@@ -141,29 +141,32 @@ function bigPoster(url, size) {
 var dataDone = {};
 var dataWait = {};
 
-window.__L = function (key, rows) { dataDone["l:" + key] = rows; };
-window.__S = function (pre, rows) { dataDone["s:" + pre] = rows; };
+// Lê um arquivo JSON da internet. Chama cb(objeto) ou cb(null) se falhar (rede, erro HTTP, JSON quebrado).
+// É só dado: o conteúdo nunca é executado como código.
+function fetchJSON(url, cb) {
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", url, true);
+  xhr.timeout = 20000;   // conexão pendurada conta como falha
+  xhr.onload = function () {
+    if (xhr.status !== 200) { cb(null); return; }
+    var data;
+    try { data = JSON.parse(xhr.responseText); } catch (e) { cb(null); return; }
+    cb(data);
+  };
+  xhr.onerror = xhr.ontimeout = function () { cb(null); };
+  xhr.send();
+}
 
 function loadData(name, src, cb) {
   if (dataDone.hasOwnProperty(name)) { cb(dataDone[name]); return; }
   if (dataWait[name]) { dataWait[name].push(cb); return; }
   dataWait[name] = [cb];
-  var sc = document.createElement("script");
-  var timer = setTimeout(function () { finish(false); }, 20000);   // conexão pendurada conta como falha
-  function finish(ok) {
-    clearTimeout(timer);
-    sc.onload = sc.onerror = null;
-    if (sc.parentNode) sc.parentNode.removeChild(sc);
+  fetchJSON(DATA_BASE + src + (DATA_VER ? "?v=" + DATA_VER : ""), function (data) {
     var waiting = dataWait[name];
     delete dataWait[name];
-    if (!ok) { waiting.forEach(function (f) { f(null); }); return; }   // falha NÃO é guardada: a próxima tentativa refaz
-    if (!dataDone.hasOwnProperty(name)) dataDone[name] = name.charAt(0) === "d" ? true : [];
-    waiting.forEach(function (f) { f(dataDone[name]); });
-  }
-  sc.onload = function () { finish(true); };
-  sc.onerror = function () { finish(false); };
-  sc.src = DATA_BASE + src + (DATA_VER ? "?v=" + DATA_VER : "");
-  document.head.appendChild(sc);
+    if (data !== null) dataDone[name] = data;   // falha NÃO é guardada: a próxima tentativa refaz
+    waiting.forEach(function (f) { f(data); });
+  });
 }
 
 /* ------------------------------------------------------------------ relógio */
@@ -427,7 +430,7 @@ function showMore() {
     L.busy = true;
     $("load-status").textContent = "Carregando...";
     var n = L.nextFile;
-    loadData("l:" + L.key + "/" + n, "l/" + L.key + "/" + n + ".js", function (rows) {
+    loadData("l:" + L.key + "/" + n, "l/" + L.key + "/" + n + ".json", function (rows) {
       if (listState !== L) return;
       L.busy = false;
       if (rows === null) {
@@ -552,7 +555,7 @@ function runSearch(q) {
   listState = null;                                 // para uma lista antiga ainda carregando não escrever na tela
   $("catalog-grid").innerHTML = "";
   $("load-status").textContent = "Buscando...";
-  loadData("s:" + pre, "s/" + pre + ".js", function (rows) {
+  loadData("s:" + pre, "s/" + pre + ".json", function (rows) {
     if (my !== listSeq) return; // outra busca/lista começou
     if (rows === null) {
       openList({ kind: "rows", rows: [], empty: "Sem conexão com o catálogo. Tente de novo em instantes." });
@@ -606,9 +609,9 @@ function restoreFocus() {
 // Link da página, descrição e episódios ficam em arquivos à parte (data/d/<2 primeiros caracteres do id>.js).
 function loadDetail(item, cb) {
   if (item._detail) { cb(true); return; }
-  loadData("d:" + item.id.slice(0, 2), "d/" + item.id.slice(0, 2) + ".js", function (ok) {
-    if (ok === null) { cb(false); return; }
-    var d = window.DET && window.DET[item.id];
+  loadData("d:" + item.id.slice(0, 2), "d/" + item.id.slice(0, 2) + ".json", function (shard) {
+    if (shard === null) { cb(false); return; }
+    var d = shard[item.id];
     item.pageUrl = d && d[0] ? SITE + d[0] : "";
     item.description = d ? d[1] : "";
     item.tmdb = d && d[3] ? d[3] : 0;
@@ -818,28 +821,20 @@ document.addEventListener("keydown", function (e) {
 /* ------------------------------------------------------------------ carga */
 
 // O índice (pequeno) vem sempre fresco; o resto usa a versão dele para não pegar cache antigo.
-function loadIndex(cb) {
-  var sc = document.createElement("script");
-  sc.onload = function () { cb(!!window.CATALOG_INDEX); };
-  sc.onerror = function () { cb(false); };
-  sc.src = DATA_BASE + "index.js?t=" + Math.floor(Date.now() / 300000);
-  document.head.appendChild(sc);
-}
-
 function boot() {
   setStatus("Carregando catálogo...");
-  loadIndex(function (ok) {
-    if (!ok) {
+  fetchJSON(DATA_BASE + "index.json?t=" + Math.floor(Date.now() / 300000), function (index) {
+    if (!index) {
       setStatus("Sem conexão com o catálogo. Verifique a internet da TV; tentando de novo...");
       setTimeout(boot, 8000);
       return;
     }
-    start();
+    start(index);
   });
 }
 
-function start() {
-  INDEX = window.CATALOG_INDEX;
+function start(index) {
+  INDEX = index;
   DATA_VER = String(INDEX.build || "");
   SHOW = INDEX.show || SHOW;
   INDEX.categories.forEach(function (c) { catLabels[c.id] = c.label; });

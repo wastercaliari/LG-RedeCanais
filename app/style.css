@@ -1,6 +1,5 @@
 /* Minha Home TV — design baseado no protótipo do Google Stitch ("Brisa TV").
-   Escrito em CSS puro (sem Tailwind/CDN) e sem recursos recentes (grid, aspect-ratio, gap)
-   para rodar também no navegador antigo das TVs webOS. */
+   CSS puro (sem Tailwind/CDN). Evita grid, aspect-ratio e gap por compatibilidade; a TV (Chrome 132) aceitaria todos. */
 
 :root {
   --primary: #60a5fa;

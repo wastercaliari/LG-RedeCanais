@@ -14,6 +14,8 @@ import json
 import os
 import sys
 
+from jsonio import write_json
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JSON_PATH = os.path.join(ROOT, "catalog", "catalogo.json")
 
@@ -113,8 +115,7 @@ def main():
     if "--write" not in sys.argv:
         print("(simulacao; use --write para gravar)")
         return
-    with open(JSON_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    write_json(JSON_PATH, data, ensure_ascii=False, separators=(",", ":"))
     print("catalogo.json atualizado. Agora rode: python catalog/build_pages.py")
 
 

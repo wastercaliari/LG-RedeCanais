@@ -1,7 +1,10 @@
 """Testes da logica de risco do pipeline do catalogo (so biblioteca padrao; rode: python -m unittest discover tests)."""
+import contextlib
+import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +14,19 @@ import apply_listing_data as apply_
 import build_pages
 import enrich_tmdb as enrich
 import update_from_map as umap
+import publish_pages
+import jsonio
 import build as pack
+
+
+def ler(caminho):
+    with open(caminho, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def gravar(caminho, obj):
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(obj, f)
 
 
 class TitulosTest(unittest.TestCase):
@@ -91,6 +106,103 @@ class PacoteTest(unittest.TestCase):
             self.assertTrue(pack.SECRET_NAME.search(nome), nome)
         for nome in ("app.js", "index.html", "style.css", "appinfo.json", "icon.png"):
             self.assertFalse(pack.SECRET_NAME.search(nome), nome)
+
+
+class GravacaoSeguraTest(unittest.TestCase):
+    def test_falha_no_meio_nao_estraga_o_arquivo_antigo(self):
+        with tempfile.TemporaryDirectory() as d:
+            arq = os.path.join(d, "catalogo.json")
+            jsonio.write_json(arq, {"ok": 1})
+            with self.assertRaises(TypeError):
+                jsonio.write_json(arq, {"quebra": object()})      # nao e serializavel: falha no meio da gravacao
+            self.assertEqual(ler(arq), {"ok": 1})
+            self.assertEqual(os.listdir(d), ["catalogo.json"])      # sem sobra de .tmp
+
+
+class MesclagemDosMapasTest(unittest.TestCase):
+    def item(self, iid, cat="filmes", **extra):
+        base = {"id": iid, "title": "T" + iid, "category": cat, "categoryLabel": "x", "poster": "p.jpg",
+                "pageUrl": "https://www.redecanais.bi/t_" + iid + ".html", "isSeries": cat != "filmes", "episodes": []}
+        base.update(extra)
+        return base
+
+    def test_titulo_novo_entra_e_so_recebe_data_com_stamp(self):
+        itens = [self.item("aaaaaaaa1")]
+        films = [("Velho", "/velho_aaaaaaaa1.html", "aaaaaaaa1"), ("Novo", "/novo_bbbbbbbb2.html", "bbbbbbbb2")]
+        novos, _, _, _ = umap.merge(itens, films, [], stamp=True, now=1000)
+        self.assertEqual(novos, 1)
+        self.assertEqual(itens[1]["added"], 1000)
+        self.assertNotIn("added", itens[0])
+        itens2 = [self.item("aaaaaaaa1")]
+        umap.merge(itens2, films, [], stamp=False)
+        self.assertNotIn("added", itens2[1])
+
+    def test_filme_que_o_mapa_completo_diz_ser_serie_e_reclassificado_sem_resto_do_tmdb(self):
+        itens = [self.item("cccccccc3", tmdb=603, genres=["acao"], year=1999, description="d", poster="p.jpg")]
+        series = [("Serie X", "/x_cccccccc3.html", "cccccccc3")]
+        _, _, corrigidos, _ = umap.merge(itens, [], series)
+        it = itens[0]
+        self.assertEqual(corrigidos, 1)
+        self.assertEqual((it["category"], it["isSeries"], it["catGuess"]), ("series", True, True))
+        for campo in ("tmdb", "genres", "year", "description"):    # id do TMDB de FILME nao pode sobrar numa serie
+            self.assertNotIn(campo, it)
+        self.assertEqual(it["poster"], "")
+
+    def test_serie_ja_classificada_nao_e_mexida(self):
+        itens = [self.item("dddddddd4", cat="animes", tmdb=1, genres=["acao"])]
+        _, _, corrigidos, _ = umap.merge(itens, [], [("A", "/a_dddddddd4.html", "dddddddd4")])
+        self.assertEqual(corrigidos, 0)
+        self.assertEqual(itens[0]["category"], "animes")
+        self.assertEqual(itens[0]["tmdb"], 1)
+
+
+class PaginasGeradasTest(unittest.TestCase):
+    def test_ordem_das_listas_formato_json_e_detalhes(self):
+        def it(iid, title, **extra):
+            base = {"id": iid, "title": title, "category": "filmes", "categoryLabel": "Filmes", "poster": "",
+                    "pageUrl": "https://www.redecanais.bi/x_" + iid + ".html", "isSeries": False, "episodes": []}
+            base.update(extra)
+            return base
+        itens = [
+            it("aaaaaaaa1", "Sem data 2010 - 1080p", year=2010),
+            it("bbbbbbbb2", "Com data (Dublado) - 1999 - 1080p", added=2000, tmdb=77, description="Sinopse"),
+            it("cccccccc3", "Sem data 2024 - 1080p", year=2024),
+        ]
+        catalogo = {"updatedAt": "2026-01-01T00:00:00+00:00", "categories": [{"id": "filmes", "label": "Filmes", "count": 3}],
+                    "genres": [], "items": itens}
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "catalogo.json"), os.path.join(d, "site")
+            gravar(src, catalogo)
+            antigos = (build_pages.SRC, build_pages.OUT)
+            build_pages.SRC, build_pages.OUT = src, out
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    build_pages.main()
+            finally:
+                build_pages.SRC, build_pages.OUT = antigos
+            lista = ler(os.path.join(out, "l", "filmes", "0.json"))
+            self.assertEqual([r[0] for r in lista], ["bbbbbbbb2", "cccccccc3", "aaaaaaaa1"])   # com data primeiro; depois ano mais novo
+            self.assertEqual(lista[0][1], "Com data")                                         # titulo limpo
+            detalhe = ler(os.path.join(out, "d", "bb.json"))["bbbbbbbb2"]
+            self.assertEqual((detalhe[1], detalhe[3]), ("Sinopse", 77))                       # descricao e id do TMDB
+            indice = ler(os.path.join(out, "index.json"))
+            self.assertEqual(indice["total"], 3)
+            self.assertEqual(indice["s"], ["20", "da", "se"])   # "com" e palavra comum: fora da busca
+            codigo = [f for _, _, fs in os.walk(out) for f in fs if f.endswith(".js")]
+            self.assertEqual(codigo, [])                                                      # so dado, nenhum arquivo executavel
+
+
+class PublicacaoTest(unittest.TestCase):
+    def test_recusa_catalogo_pequeno_demais(self):
+        with tempfile.TemporaryDirectory() as d:
+            gravar(os.path.join(d, "index.json"), {"total": 5})
+            antigo, publish_pages.SITE = publish_pages.SITE, d
+            try:
+                with self.assertRaises(SystemExit) as erro:
+                    publish_pages.main()
+            finally:
+                publish_pages.SITE = antigo
+            self.assertIn("minimo", str(erro.exception))
 
 
 if __name__ == "__main__":
