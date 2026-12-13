@@ -1,0 +1,1 @@
+Caixa de entrada do catalogo: o Worker grava maps.b64 aqui.
