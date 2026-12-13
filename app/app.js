@@ -113,6 +113,37 @@ function gzipB64(str, cb) {
 
 var UPDATE_EVERY = 7 * 86400000;   // o catálogo desta TV é atualizado de 7 em 7 dias
 
+/* ---- nome da tela inicial (editável) ---- */
+var TITLE_KEY = "mht_title", TITLE_DEFAULT = "Minha Home TV";
+function getTitle() { var t = load(TITLE_KEY, null); return t === null ? TITLE_DEFAULT : t; }
+function renderTitle() {
+  var t = getTitle();
+  $("brand-text").textContent = t;
+  $("brand-btn").classList.toggle("empty", !t);
+  document.title = t || TITLE_DEFAULT;
+}
+function openTitleModal() {
+  returnFocusEl = document.activeElement;
+  $("title-input").value = getTitle();
+  $("title-modal").classList.remove("hidden");
+  $("title-input").focus();
+}
+function closeTitleModal() {
+  $("title-modal").classList.add("hidden");
+  restoreFocus();
+}
+function saveTitle(text) {
+  store(TITLE_KEY, text.replace(/^\s+|\s+$/g, ""));
+  renderTitle();
+  closeTitleModal();
+}
+$("brand-btn").addEventListener("click", openTitleModal);
+$("btn-title-save").addEventListener("click", function () { saveTitle($("title-input").value); });
+$("btn-title-clear").addEventListener("click", function () { saveTitle(""); });
+$("btn-title-close").addEventListener("click", closeTitleModal);
+$("title-input").addEventListener("search", function () { saveTitle($("title-input").value); });   // Enter do teclado da TV
+renderTitle();
+
 function updateWhen() {
   var ok = load("mht_upd_ok", 0);
   if (!ok) return "Esta TV ainda não atualizou o catálogo.";
@@ -506,8 +537,11 @@ function buildHero(container, item, opts) {
     return;
   }
   var v = view(item);
-  var bg = el("div", "hero-bg");
-  bg.style.backgroundImage = "url(" + item.poster + ")";
+  var bg = el("canvas", "hero-bg");
+  bg.width = 32; bg.height = 48;
+  var src = new Image();
+  src.onload = function () { try { bg.getContext("2d").drawImage(src, 0, 0, 32, 48); } catch (e) {} };
+  src.src = item.poster;
   container.appendChild(bg);
   container.appendChild(el("div", "hero-shade"));
   if (opts.wide) container.appendChild(el("div", "hero-shade-x"));
@@ -873,6 +907,8 @@ function makeCard(item) {
 
   if (item.poster) {
     var img = el("img", "media-poster");
+    img.decoding = "async";   // decodifica fora da thread principal
+    img.loading = "lazy";     // só baixa quando chega perto da tela
     img.src = item.poster;
     img.alt = "";
     img.onerror = function () { if (this.parentNode) this.parentNode.replaceChild(makeFallback(item), this); };
@@ -916,7 +952,13 @@ window.addEventListener("scroll", function () {
   if (!pruneTimer) pruneTimer = setTimeout(pruneImages, 250);
 });
 // rede de segurança: alguns navegadores de TV atrasam/perdem eventos de rolagem
-setInterval(function () { maybeMore(); if (!pruneTimer) pruneTimer = setTimeout(pruneImages, 250); }, 500);
+var lastScrollY = -1;
+setInterval(function () {
+  if (window.scrollY === lastScrollY) return;   // parado: nada para medir (medir força um cálculo de layout)
+  lastScrollY = window.scrollY;
+  maybeMore();
+  if (!pruneTimer) pruneTimer = setTimeout(pruneImages, 250);
+}, 500);
 
 /* ------------------------------------------------------------------ busca (por prefixo de palavra) */
 
@@ -1102,6 +1144,7 @@ $("search-input").addEventListener("input", function (e) {
 function isOpen(id) { return !$(id).classList.contains("hidden"); }
 
 function navScope() {
+  if (isOpen("title-modal")) return $("title-modal");
   if (isOpen("update-modal")) return $("update-modal");
   var mk = openMenuKey();
   if (mk) return $(mk + "-menu");
@@ -1201,6 +1244,7 @@ function moveFocus(dir) {
 // "Voltar" de qualquer origem (controle, Esc, botão voltar do mouse): fecha o que está aberto, do mais de cima para o mais de baixo.
 var lastBackAt = 0;
 function goBack() {
+  if (isOpen("title-modal")) { closeTitleModal(); return; }
   if (isOpen("update-modal")) { closeUpdateModal(); return; }
   var mc = closeMenus();
   if (mc) { $(mc + "-btn").focus(); return; }
