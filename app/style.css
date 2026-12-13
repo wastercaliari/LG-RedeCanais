@@ -61,7 +61,7 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
 .subtitle { margin-top: 4px; font-size: 18px; line-height: 24px; color: var(--on-surface-variant); }
 .topbar-right { display: flex; align-items: center; }
 .info-pill {
-  display: flex; align-items: center;
+  display: flex; align-items: center; white-space: nowrap;
   margin-right: 32px; padding: 8px 20px;
   border-radius: 999px;
   border: 1px solid var(--outline-variant);
@@ -75,8 +75,8 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
 .clock { font-family: var(--font-mono); font-size: 40px; line-height: 48px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* legenda do controle: o detalhe próprio da tela */
-.keys { display: flex; align-items: center; margin-top: 8px; }
-.key { display: flex; align-items: center; font-size: 18px; line-height: 24px; color: var(--outline); }
+.keys { display: flex; align-items: center; }
+.key { display: flex; white-space: nowrap; align-items: center; font-size: 18px; line-height: 24px; color: var(--outline); }
 .key + .key { margin-left: 24px; }
 .key-cap {
   display: inline-flex; align-items: center; justify-content: center;
@@ -183,7 +183,9 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
 .btn .ic { width: 22px; height: 22px; margin-right: 8px; }
 
 /* ---------- Catálogo ---------- */
-.catalog-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.catalog-header { margin-bottom: 24px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; }
+.screen > .toolbar { margin-top: 16px; }
 .filters { display: flex; align-items: center; }
 .filters > * + * { margin-left: 12px; }
 
@@ -215,7 +217,7 @@ button { font-family: inherit; font-size: 16px; color: inherit; outline: none; }
 
 .menu-wrap { position: relative; }
 .menu-btn {
-  display: inline-flex; align-items: center;
+  display: inline-flex; align-items: center; white-space: nowrap;
   padding: 12px 20px;
   border-radius: 999px;
   border: 1px solid var(--outline-variant);

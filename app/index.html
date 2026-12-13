@@ -16,12 +16,6 @@
       <div class="topbar-left">
         <h1 class="brand">Minha Home TV</h1>
         <p id="status-msg" class="subtitle">Carregando catálogo</p>
-        <div class="keys" aria-hidden="true">
-          <span class="key"><i class="key-dot"></i>Minha lista</span>
-          <span class="key"><span class="key-cap">OK</span>Abrir</span>
-          <span class="key"><span class="key-cap">Voltar</span>Fechar</span>
-          <span id="key-blue" class="key hidden"><i class="key-dot blue"></i>Atualizar catálogo</span>
-        </div>
       </div>
       <div class="topbar-right">
         <div class="info-pill">
@@ -31,6 +25,41 @@
         <time id="clock" class="clock">--:--</time>
       </div>
     </header>
+
+    <!-- Barra de busca e filtros, no topo -->
+    <div class="toolbar">
+      <div id="filters" class="filters">
+        <div class="search-wrap">
+          <span id="search-ic" class="search-ic ic-slot"></span>
+          <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar" aria-label="Buscar no catálogo" />
+          <button id="search-clear" class="search-clear focusable hidden" aria-label="Limpar busca"></button>
+        </div>
+        <div class="menu-wrap">
+          <button id="type-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="type-menu">
+            <span class="menu-key">Tipo:</span><span id="type-label" class="menu-val"></span>
+          </button>
+          <div id="type-menu" class="menu hidden" role="menu" aria-label="Tipo de título"></div>
+        </div>
+        <div id="genre-wrap" class="menu-wrap hidden">
+          <button id="genre-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="genre-menu">
+            <span class="menu-key">Gênero:</span><span id="genre-label" class="menu-val"></span>
+          </button>
+          <div id="genre-menu" class="menu hidden" role="menu" aria-label="Gênero"></div>
+        </div>
+        <div id="sort-wrap" class="menu-wrap">
+          <button id="sort-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="sort-menu">
+            <span class="menu-key">Ordem:</span><span id="sort-label" class="menu-val"></span>
+          </button>
+          <div id="sort-menu" class="menu hidden" role="menu" aria-label="Ordem da lista"></div>
+        </div>
+      </div>
+      <div class="keys" aria-hidden="true">
+        <span class="key"><i class="key-dot"></i>Minha lista</span>
+        <span class="key"><span class="key-cap">OK</span>Abrir</span>
+        <span class="key"><span class="key-cap">Voltar</span>Fechar</span>
+        <span id="key-blue" class="key hidden"><i class="key-dot blue"></i>Atualizar catálogo</span>
+      </div>
+    </div>
 
     <!-- Meus aplicativos -->
     <section class="section" aria-label="Meus aplicativos">
@@ -48,25 +77,6 @@
     <section class="section catalog-section" aria-label="Catálogo">
       <div class="catalog-header">
         <h2 class="section-title">Catálogo</h2>
-        <div id="filters" class="filters">
-          <div class="search-wrap">
-            <span id="search-ic" class="search-ic ic-slot"></span>
-            <input id="search-input" class="search-input focusable" type="search" placeholder="Buscar" aria-label="Buscar no catálogo" />
-            <button id="search-clear" class="search-clear focusable hidden" aria-label="Limpar busca"></button>
-          </div>
-          <div class="menu-wrap">
-            <button id="type-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="type-menu">
-              <span class="menu-key">Tipo:</span><span id="type-label" class="menu-val"></span>
-            </button>
-            <div id="type-menu" class="menu hidden" role="menu" aria-label="Tipo de título"></div>
-          </div>
-          <div id="genre-wrap" class="menu-wrap hidden">
-            <button id="genre-btn" class="menu-btn focusable" aria-haspopup="menu" aria-expanded="false" aria-controls="genre-menu">
-              <span class="menu-key">Gênero:</span><span id="genre-label" class="menu-val"></span>
-            </button>
-            <div id="genre-menu" class="menu hidden" role="menu" aria-label="Gênero"></div>
-          </div>
-        </div>
       </div>
       <div id="catalog-grid" class="catalog-grid"></div>
       <div id="load-status" class="load-status"></div>

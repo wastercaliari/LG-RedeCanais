@@ -6,6 +6,7 @@ Saida   : site/   (publicado no GitHub Pages; nao vai dentro do app)
     index.json            indice pequeno: categorias, generos, contagens, destaques
     l/<cat>/<n>.json      listas por categoria, 72 titulos por arquivo, ja ordenadas (mais novo primeiro)
     l/<cat>/<genero>/<n>.json   idem, filtradas por genero
+    l/az/<...>/<n>.json   as mesmas listas em ordem alfabetica;  l/yr/<...>/<n>.json   por ano (mais novo primeiro)
     d/<xx>.json           detalhes {id: [link, descricao, episodios, id TMDB]}, por 2 primeiros caracteres do id
     s/<xx>.json           indice de busca por prefixo de palavra (2 primeiras letras)
 
@@ -108,12 +109,22 @@ def main():
     # ---------- listas por categoria e por categoria+genero
     files = 0
 
+    # ordens extras (o app escolhe pelo prefixo do caminho): "" = mais recentes no site (padrao)
+    sorts = {
+        "": lambda rows: rows,
+        # titulos sem nenhuma letra latina ou numero (chines, arabe...) ficam por ultimo
+        "az": lambda rows: sorted(rows, key=lambda r: (norm(r[1]) == "", norm(r[1]) or r[1], -r[3])),
+        "yr": lambda rows: sorted(rows, key=lambda r: (r[3] == 0, -r[3], norm(r[1]))),   # sem ano por ultimo
+    }
+
     def write_list(key_path, rows):
         nonlocal files
-        for n in range(0, max(1, (len(rows) + FILE_SIZE - 1) // FILE_SIZE)):
-            chunk = rows[n * FILE_SIZE:(n + 1) * FILE_SIZE]
-            jsw(os.path.join(OUT, "l", key_path, f"{n}.json"), dump(chunk))
-            files += 1
+        for prefix, order in sorts.items():
+            ordered = order(rows)
+            for n in range(0, max(1, (len(ordered) + FILE_SIZE - 1) // FILE_SIZE)):
+                chunk = ordered[n * FILE_SIZE:(n + 1) * FILE_SIZE]
+                jsw(os.path.join(OUT, "l", prefix, key_path, f"{n}.json"), dump(chunk))
+                files += 1
 
     counts = {}
     categories = []
@@ -157,7 +168,7 @@ def main():
     side = [recs[it["id"]] for it in pool[::max(1, len(pool) // 12)][:12]]
     index = {
         "v": 1, "build": int(__import__("time").time()), "updatedAt": data.get("updatedAt", ""), "total": len(items),
-        "pageFile": FILE_SIZE, "show": 18,
+        "pageFile": FILE_SIZE, "show": 18, "sorts": ["az", "yr"],
         "categories": categories,
         "genres": [{"id": g["id"], "label": g["label"]} for g in data.get("genres", [])],
         "counts": counts,

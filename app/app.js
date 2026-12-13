@@ -38,6 +38,8 @@ var catLabels = {};
 var SHOW = 18;                 // quantos títulos aparecem por vez
 var activeCategory = "filmes";
 var activeGenre = "";
+var activeSort = load("mht_sort", "");   // "" = mais recentes no site, "az" = A a Z, "yr" = ano (mais novo primeiro)
+var SORTS = [{ id: "", label: "Mais recentes" }, { id: "az", label: "A a Z" }, { id: "yr", label: "Ano, mais novo" }];
 var searchQuery = "";
 var listState = null;          // lista atual (ver openList)
 var returnFocusEl = null;
@@ -586,7 +588,7 @@ function renderHeroes() {
 
 function closeMenus() {
   var closed = "";
-  ["type", "genre"].forEach(function (k) {
+  ["type", "genre", "sort"].forEach(function (k) {
     var m = $(k + "-menu");
     if (!m.classList.contains("hidden")) {
       m.classList.add("hidden");
@@ -600,6 +602,7 @@ function closeMenus() {
 function openMenuKey() {
   if (!$("type-menu").classList.contains("hidden")) return "type";
   if (!$("genre-menu").classList.contains("hidden")) return "genre";
+  if (!$("sort-menu").classList.contains("hidden")) return "sort";
   return "";
 }
 
@@ -639,10 +642,10 @@ function renderTabs() {
       searchQuery = "";
       $("search-input").value = "";
       syncSearchClear();
+      focusFirstResult = true;
       renderTabs();
       openCurrentList();
       closeMenus();
-      $("type-btn").focus();
     });
     menu.appendChild(b);
   }
@@ -650,6 +653,46 @@ function renderTabs() {
   addType(FAV_TAB, "Minha lista", getFavs().length);
   $("type-label").textContent = searchQuery ? "Busca" : label;
   renderGenres();
+  renderSort();
+}
+
+/* Ordem da lista: só vale para a lista de um tipo (a busca vem por relevância). */
+function renderSort() {
+  var wrap = $("sort-wrap"), menu = $("sort-menu");
+  menu.innerHTML = "";
+  if (searchQuery || !(INDEX.sorts || []).length) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  var label = SORTS[0].label;
+  if (INDEX.sorts.indexOf(activeSort) === -1) activeSort = "";
+  SORTS.forEach(function (s) {
+    if (s.id && INDEX.sorts.indexOf(s.id) === -1) return;
+    var sel = s.id === activeSort;
+    if (sel) label = s.label;
+    var b = menuItem(s.label, null, sel);
+    b.addEventListener("click", function () {
+      activeSort = s.id;
+      store("mht_sort", s.id);
+      focusFirstResult = true;
+      renderSort();
+      openCurrentList();
+      closeMenus();
+    });
+    menu.appendChild(b);
+  });
+  $("sort-label").textContent = label;
+}
+
+function sortRows(rows) {
+  if (!activeSort) return rows;
+  var r = rows.slice();
+  if (activeSort === "az") r.sort(function (a, b) {
+    var x = norm(a[1]), y = norm(b[1]);
+    if (!x !== !y) return x ? -1 : 1;   // sem letra latina ou número (chinês, árabe...) vai por último
+    x = x || a[1]; y = y || b[1];
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  else r.sort(function (a, b) { return (b[3] || -1) - (a[3] || -1); });   // sem ano por último
+  return r;
 }
 
 /* Gêneros: menu que combina com o tipo ativo. */
@@ -668,10 +711,10 @@ function renderGenres() {
     var b = menuItem(text, count, sel);
     b.addEventListener("click", function () {
       activeGenre = id;
+      focusFirstResult = true;
       renderGenres();
       openCurrentList();
       closeMenus();
-      $("genre-btn").focus();
     });
     menu.appendChild(b);
   }
@@ -692,6 +735,8 @@ function initChrome() {
   $("search-clear").appendChild(icon("close"));
   $("type-btn").appendChild(icon("down"));
   $("genre-btn").appendChild(icon("down"));
+  $("sort-btn").appendChild(icon("down"));
+  $("sort-btn").addEventListener("click", function () { toggleMenu("sort"); });
   $("type-btn").addEventListener("click", function () { toggleMenu("type"); });
   $("genre-btn").addEventListener("click", function () { toggleMenu("genre"); });
   $("search-clear").addEventListener("click", function () {
@@ -736,15 +781,18 @@ function openList(def) {
 function openCurrentList() {
   if (searchQuery) { runSearch(searchQuery); return; }
   if (activeCategory === FAV_TAB) {
-    openList({ kind: "rows", rows: getFavs(), empty: "Sua lista está vazia. Foque um título e aperte o botão amarelo (ou F no PC)." });
+    openList({ kind: "rows", rows: sortRows(getFavs()), empty: "Sua lista está vazia. Foque um título e aperte o botão amarelo (ou F no PC)." });
     return;
   }
   var cat = null;
   INDEX.categories.forEach(function (c) { if (c.id === activeCategory) cat = c; });
   var counts = (INDEX.counts || {})[activeCategory] || {};
   var total = activeGenre ? (counts[activeGenre] || 0) : (cat ? cat.count : 0);
-  openList({ kind: "chunks", key: activeCategory + (activeGenre ? "/" + activeGenre : ""), total: total });
+  openList({ kind: "chunks", key: (activeSort ? activeSort + "/" : "") + activeCategory + (activeGenre ? "/" + activeGenre : ""), total: total });
 }
+
+// com os filtros no topo, ao escolher um filtro o foco vai para o primeiro resultado
+var focusFirstResult = false;
 
 function showMore() {
   var L = listState;
@@ -779,9 +827,15 @@ function showMore() {
     grid.appendChild(el("div", "empty-msg", L.empty));
   }
   var frag = document.createDocumentFragment();
+  var firstBatch = L.shown === 0;
   for (var i = L.shown; i < end; i++) frag.appendChild(makeCard(fromRec(L.rows[i])));
   grid.appendChild(frag);
   L.shown = end;
+  if (firstBatch && focusFirstResult) {
+    focusFirstResult = false;
+    var firstCard = grid.querySelector(".media-card");
+    if (firstCard) { firstCard.focus(); ensureVisible(firstCard); }
+  }
 
   var more = L.shown < L.rows.length || !L.ended;
   $("load-status").textContent = more ? "" : (L.rows.length > SHOW ? "Fim da lista · " + L.rows.length.toLocaleString("pt-BR") + " títulos" : "");
@@ -1020,6 +1074,16 @@ function closeModal(keepFocus) {
 }
 
 $("btn-close-modal").addEventListener("click", function () { closeModal(); });
+// o evento "search" só dispara ao confirmar o texto (Enter do teclado da TV); OK com o campo vazio ainda abre o teclado
+$("search-input").addEventListener("search", function (e) {
+  var value = e.target.value.replace(/^\s+|\s+$/g, "");
+  if (!value) return;
+  if (searchTimer) clearTimeout(searchTimer);
+  searchQuery = value;
+  focusFirstResult = true;
+  renderTabs();
+  openCurrentList();
+});
 $("search-input").addEventListener("input", function (e) {
   var value = e.target.value;
   syncSearchClear();
@@ -1052,7 +1116,7 @@ function layoutRect(node) {
 function ensureVisible(node) {
   var scope = navScope();
   if (scope !== $("screen")) return;
-  if (!$("catalog-grid").contains(node) && !$("filters").contains(node)) {
+  if (!$("catalog-grid").contains(node)) {
     window.scrollTo(0, 0);
     return;
   }
@@ -1143,6 +1207,11 @@ document.addEventListener("keydown", function (e) {
     if (mc) { $(mc + "-btn").focus(); e.preventDefault(); return; }
     if (isOpen("app-modal")) { closeAppPicker(); e.preventDefault(); return; }
     if (isOpen("episode-modal")) { closeModal(); e.preventDefault(); return; }
+    // na tela inicial o Voltar não fecha o app: só leva ao topo
+    e.preventDefault();
+    window.scrollTo(0, 0);
+    var firstApp = document.querySelector(".app-card");
+    if (firstApp) firstApp.focus();
     return;
   }
 
@@ -1217,3 +1286,12 @@ loadWeather();
 setInterval(loadWeather, 30 * 60 * 1000);   // a TV fica ligada o dia todo
 renderApps();
 boot();
+
+// O Voltar do controle (461) não pode fechar o app: o handler acima age sobre ele, e esta entrada extra no
+// histórico absorve o "voltar" padrão da TV caso ele ainda chegue a rodar.
+document.addEventListener("keyup", function (e) { if (e.keyCode === 461) e.preventDefault(); });
+try {
+  history.replaceState({ root: 1 }, "");
+  history.pushState({ guard: 1 }, "");
+  window.addEventListener("popstate", function () { try { history.pushState({ guard: 1 }, ""); } catch (e) {} });
+} catch (e) {}

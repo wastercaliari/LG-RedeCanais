@@ -167,8 +167,9 @@ class PaginasGeradasTest(unittest.TestCase):
             it("aaaaaaaa1", "Sem data 2010 - 1080p", year=2010),
             it("bbbbbbbb2", "Com data (Dublado) - 1999 - 1080p", added=2000, tmdb=77, description="Sinopse"),
             it("cccccccc3", "Sem data 2024 - 1080p", year=2024),
+            it("dddddddd4", "过家家", year=2023),
         ]
-        catalogo = {"updatedAt": "2026-01-01T00:00:00+00:00", "categories": [{"id": "filmes", "label": "Filmes", "count": 3}],
+        catalogo = {"updatedAt": "2026-01-01T00:00:00+00:00", "categories": [{"id": "filmes", "label": "Filmes", "count": 4}],
                     "genres": [], "items": itens}
         with tempfile.TemporaryDirectory() as d:
             src, out = os.path.join(d, "catalogo.json"), os.path.join(d, "site")
@@ -181,12 +182,17 @@ class PaginasGeradasTest(unittest.TestCase):
             finally:
                 build_pages.SRC, build_pages.OUT = antigos
             lista = ler(os.path.join(out, "l", "filmes", "0.json"))
-            self.assertEqual([r[0] for r in lista], ["bbbbbbbb2", "cccccccc3", "aaaaaaaa1"])   # com data primeiro; depois ano mais novo
+            self.assertEqual([r[0] for r in lista], ["bbbbbbbb2", "cccccccc3", "dddddddd4", "aaaaaaaa1"])   # com data primeiro; depois ano mais novo
             self.assertEqual(lista[0][1], "Com data")                                         # titulo limpo
+            az = ler(os.path.join(out, "l", "az", "filmes", "0.json"))
+            self.assertEqual([r[0] for r in az], ["bbbbbbbb2", "aaaaaaaa1", "cccccccc3", "dddddddd4"])   # alfabetica; sem letra latina por ultimo
+            yr = ler(os.path.join(out, "l", "yr", "filmes", "0.json"))
+            self.assertEqual([r[3] for r in yr], [2024, 2023, 2010, 1999])                    # ano mais novo primeiro
             detalhe = ler(os.path.join(out, "d", "bb.json"))["bbbbbbbb2"]
             self.assertEqual((detalhe[1], detalhe[3]), ("Sinopse", 77))                       # descricao e id do TMDB
             indice = ler(os.path.join(out, "index.json"))
-            self.assertEqual(indice["total"], 3)
+            self.assertEqual(indice["total"], 4)
+            self.assertEqual(indice["sorts"], ["az", "yr"])
             self.assertEqual(indice["s"], ["20", "da", "se"])   # "com" e palavra comum: fora da busca
             codigo = [f for _, _, fs in os.walk(out) for f in fs if f.endswith(".js")]
             self.assertEqual(codigo, [])                                                      # so dado, nenhum arquivo executavel
