@@ -104,6 +104,41 @@ html, body {
   flex-wrap: wrap;
 }
 
+.search-input {
+  min-width: 280px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 16px;
+  outline: none;
+}
+
+.search-input::placeholder {
+  color: #94a3b8;
+}
+
+.media-poster-fallback {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.load-more-wrap {
+  margin-top: 24px;
+  display: flex;
+  justify-content: center;
+}
+
 .tab-btn {
   padding: 10px 20px;
   border-radius: 999px;

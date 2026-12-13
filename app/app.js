@@ -13,6 +13,8 @@ var APPS = [
 
 var catalogData = { categories: [], items: [] };
 var activeCategory = "filmes";
+var searchQuery = "";
+var visibleLimit = 48;
 var currentPlaylist = [];
 var currentEpIndex = 0;
 var upNextTimer = null;
@@ -85,6 +87,7 @@ function renderTabs() {
     btn.textContent = cat.label + " (" + cat.count + ")";
     btn.addEventListener("click", function () {
       activeCategory = cat.id;
+      visibleLimit = 48;
       renderTabs();
       renderCatalogGrid();
     });
@@ -95,19 +98,30 @@ function renderTabs() {
 function renderCatalogGrid() {
   var grid = document.getElementById("catalog-grid");
   grid.innerHTML = "";
+  var q = searchQuery.trim().toLowerCase();
   var filtered = catalogData.items.filter(function (item) {
+    if (q) return item.title.toLowerCase().indexOf(q) !== -1;
     return item.category === activeCategory;
   });
 
-  filtered.forEach(function (item) {
+  var slice = filtered.slice(0, visibleLimit);
+  slice.forEach(function (item) {
     var card = document.createElement("button");
     card.className = "media-card focusable";
 
-    var img = document.createElement("img");
-    img.className = "media-poster";
-    img.src = item.poster || "";
-    img.alt = item.title;
-    img.loading = "lazy";
+    if (item.poster) {
+      var img = document.createElement("img");
+      img.className = "media-poster";
+      img.src = item.poster;
+      img.alt = item.title;
+      img.loading = "lazy";
+      card.appendChild(img);
+    } else {
+      var ph = document.createElement("div");
+      ph.className = "media-poster-fallback";
+      ph.textContent = item.categoryLabel || "Vídeo";
+      card.appendChild(ph);
+    }
 
     var info = document.createElement("div");
     info.className = "media-info";
@@ -126,13 +140,20 @@ function renderCatalogGrid() {
       info.appendChild(badge);
     }
 
-    card.appendChild(img);
     card.appendChild(info);
     card.addEventListener("click", function () {
       onMediaSelect(item);
     });
     grid.appendChild(card);
   });
+
+  var btnMore = document.getElementById("btn-load-more");
+  if (filtered.length > visibleLimit) {
+    btnMore.classList.remove("hidden");
+    btnMore.textContent = "Carregar mais (" + slice.length + " de " + filtered.length + ")";
+  } else {
+    btnMore.classList.add("hidden");
+  }
 }
 
 function onMediaSelect(item) {
@@ -247,6 +268,15 @@ document.getElementById("tv-video").addEventListener("ended", function () {
 });
 
 document.getElementById("btn-close-modal").addEventListener("click", closeModal);
+document.getElementById("btn-load-more").addEventListener("click", function () {
+  visibleLimit += 48;
+  renderCatalogGrid();
+});
+document.getElementById("search-input").addEventListener("input", function (e) {
+  searchQuery = e.target.value;
+  visibleLimit = 48;
+  renderCatalogGrid();
+});
 document.getElementById("btn-close-player").addEventListener("click", closePlayer);
 document.getElementById("btn-cancel-upnext").addEventListener("click", cancelUpNext);
 document.getElementById("btn-prev-ep").addEventListener("click", function () {

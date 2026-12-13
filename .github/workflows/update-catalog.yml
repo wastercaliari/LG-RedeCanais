@@ -26,8 +26,9 @@ jobs:
       - name: Atualizar catalogo.json
         run: python catalog/update_catalog.py
         env:
-          CATALOG_LIMIT: "24"
+          PAGES_PER_CAT: "10"
           SERIES_DETAIL_LIMIT: "10"
+          INCLUDE_FULL_MAP: "1"
 
       - name: Publicar alteracoes no catalogo
         run: |

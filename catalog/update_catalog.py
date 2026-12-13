@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atualiza meu-webos-home/app/data/catalogo.json usando Webridge (ou curl_cffi no GitHub Actions)."""
+"""Atualiza meu-webos-home/app/data/catalogo.json com categorias paginadas + mapa completo (23k+ titulos)."""
 import html as html_lib
 import json
 import os
@@ -33,12 +33,12 @@ def create_session():
 
 
 CATEGORIES = [
-    ("filmes", "Filmes", "/browse-filmes-videos-1-date.html", False),
-    ("series", "Séries", "/browse-series-videos-1-date.html", True),
-    ("novelas", "Novelas", "/browse-novelas-videos-1-date.html", True),
-    ("animes", "Animes", "/browse-animes-videos-1-date.html", True),
-    ("desenhos", "Desenhos", "/browse-desenhos-videos-1-date.html", True),
-    ("doramas", "Doramas", "/browse-doramas-videos-1-date.html", True),
+    ("filmes", "Filmes", "/browse-filmes-videos-{page}-date.html", False),
+    ("series", "Séries", "/browse-series-videos-{page}-date.html", True),
+    ("novelas", "Novelas", "/browse-novelas-videos-{page}-date.html", True),
+    ("animes", "Animes", "/browse-animes-videos-{page}-date.html", True),
+    ("desenhos", "Desenhos", "/browse-desenhos-videos-{page}-date.html", True),
+    ("doramas", "Doramas", "/browse-doramas-videos-{page}-date.html", True),
 ]
 
 
@@ -52,18 +52,17 @@ def normalize_poster(src):
     return f"{BASE_URL}{src}"
 
 
-def parse_cards(page_html, cat_id, cat_name, default_series, limit=18):
+def parse_cards(page_html, cat_id, cat_name, default_series, seen_ids):
     items = []
-    seen = set()
     pattern = re.compile(
         r'<a[^>]+href=["\']([^"\']+_([\da-f]+)\.html)["\'][^>]*title=["\']([^"\']+)["\'][^>]*>\s*'
         r'<img[^>]+(?:data-echo|src)=["\']([^"\']+)["\']',
         re.I | re.S,
     )
     for href, vid, title, img in pattern.findall(page_html):
-        if vid in seen or "lista-de-episodios" in title.lower():
+        if vid in seen_ids or "lista-de-episodios" in title.lower():
             continue
-        seen.add(vid)
+        seen_ids.add(vid)
         clean_title = html_lib.unescape(title).strip()
         is_series = default_series or ("lista-de-episodios" in href.lower())
         items.append({
@@ -76,20 +75,17 @@ def parse_cards(page_html, cat_id, cat_name, default_series, limit=18):
             "isSeries": is_series,
             "episodes": [],
         })
-        if len(items) >= limit:
-            break
     return items
 
 
 def parse_episodes(series_html):
     episodes = []
     seen = set()
-    # Links de episodios seguem /slug-1a-temporada-episodio-01_hash.html ou /slug-episodio-01_hash.html
     pattern = re.compile(
         r'<a[^>]+href=["\']([^"\']*(?:temporada|episodio|capitulo)[^"\']*_([\da-f]+)\.html)["\'][^>]*>(.*?)</a>',
         re.I | re.S,
     )
-    for href, vid, label in pattern.findall(series_html):
+    for href, vid, _ in pattern.findall(series_html):
         if vid in seen:
             continue
         seen.add(vid)
@@ -115,27 +111,70 @@ def parse_episodes(series_html):
     return episodes
 
 
+def parse_mapafilmes(map_html, seen_ids):
+    """Extrai os ~23k titulos completos do /mapafilmes.html sem precisar de milhares de requests."""
+    m = re.search(r'Promise\.resolve\((\[\{.*?\}\])\)', map_html, re.S)
+    if not m:
+        return []
+    chunks = json.loads(m.group(1))
+    extra_items = []
+    link_re = re.compile(r'^(.*?)\s*-\s*<a\s+href=["\']([^"\']+_([\da-f]+)\.html)["\']', re.I)
+    for chunk in chunks:
+        for line in chunk.get("texto", "").splitlines():
+            lm = link_re.search(line.strip())
+            if not lm:
+                continue
+            title = html_lib.unescape(lm.group(1)).strip()
+            href = lm.group(2).strip()
+            vid = lm.group(3).strip()
+            if vid in seen_ids or not title:
+                continue
+            seen_ids.add(vid)
+            is_series = "lista-de-episodios" in href.lower()
+            cat_id = "series" if is_series else "filmes"
+            cat_name = "Séries" if is_series else "Filmes"
+            extra_items.append({
+                "id": vid,
+                "title": title,
+                "category": cat_id,
+                "categoryLabel": cat_name,
+                "poster": "",
+                "pageUrl": href if href.startswith("http") else f"{BASE_URL}{href}",
+                "isSeries": is_series,
+                "episodes": [],
+            })
+    return extra_items
+
+
 def main():
-    limit_per_cat = int(os.environ.get("CATALOG_LIMIT", "18"))
+    pages_per_cat = int(os.environ.get("PAGES_PER_CAT", "5"))
     series_detail_limit = int(os.environ.get("SERIES_DETAIL_LIMIT", "5"))
+    include_full_map = os.environ.get("INCLUDE_FULL_MAP", "1") == "1"
 
     s = create_session()
-    s.get("/")  # Inicializa cookies de sessao antes de navegar nas categorias
-    all_items = []
-    categories_meta = []
+    s.get("/")
 
-    for cat_id, cat_name, path, is_series_cat in CATEGORIES:
-        print(f"Coletando categoria: {cat_name} ({path})...")
-        r = s.get(path)
-        if getattr(r, "status", getattr(r, "status_code", 0)) != 200:
-            print(f"  Aviso: status inesperado para {cat_name}")
-            continue
-        items = parse_cards(r.text, cat_id, cat_name, is_series_cat, limit=limit_per_cat)
-        print(f"  Encontrados {len(items)} itens.")
+    all_items = []
+    seen_ids = set()
+    cat_counts = {}
+
+    for cat_id, cat_name, template, is_series_cat in CATEGORIES:
+        cat_items = []
+        for page in range(1, pages_per_cat + 1):
+            path = template.format(page=page)
+            r = s.get(path)
+            if getattr(r, "status", getattr(r, "status_code", 0)) != 200:
+                print(f"  Aviso: status inesperado em {cat_name} p.{page}")
+                break
+            found = parse_cards(r.text, cat_id, cat_name, is_series_cat, seen_ids)
+            if not found:
+                break
+            cat_items.extend(found)
+        print(f"Categoria {cat_name}: {len(cat_items)} itens com capa ({pages_per_cat} pags).")
 
         if is_series_cat:
             fetched = 0
-            for item in items:
+            for item in cat_items:
                 if fetched >= series_detail_limit:
                     break
                 if "lista-de-episodios" not in item["pageUrl"]:
@@ -143,11 +182,25 @@ def main():
                 r_ep = s.get(item["pageUrl"])
                 if getattr(r_ep, "status", getattr(r_ep, "status_code", 0)) == 200:
                     item["episodes"] = parse_episodes(r_ep.text)
-                    print(f"    {item['title'][:45]} -> {len(item['episodes'])} episodios")
                     fetched += 1
 
-        categories_meta.append({"id": cat_id, "label": cat_name, "count": len(items)})
-        all_items.extend(items)
+        cat_counts[cat_id] = [cat_name, len(cat_items)]
+        all_items.extend(cat_items)
+
+    if include_full_map:
+        print("Baixando mapa completo (/mapafilmes.html)...")
+        r_map = s.get("/mapafilmes.html")
+        if getattr(r_map, "status", getattr(r_map, "status_code", 0)) == 200:
+            extra = parse_mapafilmes(r_map.text, seen_ids)
+            for it in extra:
+                cat_counts[it["category"]][1] += 1
+            all_items.extend(extra)
+            print(f"Mapa completo adicionado: +{len(extra)} titulos.")
+
+    categories_meta = [
+        {"id": cid, "label": label, "count": count}
+        for cid, (label, count) in cat_counts.items()
+    ]
 
     payload = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
@@ -157,11 +210,11 @@ def main():
     }
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     js_path = os.path.join(os.path.dirname(OUT_PATH), "catalogo.js")
     with open(js_path, "w", encoding="utf-8") as f:
-        f.write("window.CATALOG_DATA = " + json.dumps(payload, ensure_ascii=False) + ";\n")
-    print(f"Catalogo salvo em {OUT_PATH}: {len(all_items)} itens no total.")
+        f.write("window.CATALOG_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    print(f"Catalogo salvo: {len(all_items)} itens no total.")
 
 
 if __name__ == "__main__":
