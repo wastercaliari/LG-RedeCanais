@@ -70,6 +70,10 @@ python deploy.py 192.168.100.57
 Para testar no PC sem a TV: sirva a raiz do projeto (`python -m http.server 8000`) e abra
 `http://127.0.0.1:8000/app/index.html?data=../site/` (o `?data=` só vale em localhost; na TV é ignorado).
 
+O Developer Mode expira em cerca de 40 dias e leva o app junto. `python renew_devmode.py` renova
+(TV ligada); no PC do dono, a tarefa agendada `MinhaHomeTV-DevMode` faz isso todo dia, e o resultado
+fica em `catalog/cache/devmode_renew.log`.
+
 Testes da lógica do catálogo: `python -m unittest discover tests`.
 
 ## Controle remoto
