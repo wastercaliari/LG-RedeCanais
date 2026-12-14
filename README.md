@@ -83,6 +83,7 @@ A primeira tela (abas, 3 destaques e apps) não rola; para baixo abre a gaveta (
 ## Créditos
 
 - Desenho da tela inspirado no [Free My TV](https://github.com/simbasjungles/free-my-tv) (MIT, © Free My TV contributors).
+- Logotipos dos apps: Simple Icons (CC0) e arquivos do Free My TV; as marcas são de seus donos.
 - Fonte Inter, SIL Open Font License (`app/fonts/LICENSE-Inter.txt`).
 
 Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.

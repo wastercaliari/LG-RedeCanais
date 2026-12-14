@@ -102,12 +102,14 @@ button { background: none; border: 0; cursor: pointer; }
 /* ---------- Prateleira de apps ---------- */
 .shelf { display: flex; gap: 24px; position: relative; overflow-x: auto; scrollbar-width: none; margin-top: 50px; padding: 36px 32px; border-radius: 56px; background: var(--glass); box-shadow: var(--soft), var(--rim); }
 .app-card {
-  display: flex; flex: 1 0 170px; min-width: 0; height: 120px; gap: 12px;
+  display: flex; flex: 1 0 170px; min-width: 0; height: 120px; flex-direction: column; gap: 8px;
   align-items: center; justify-content: center; padding: 0 16px;
   border-radius: 22px; background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
   font-size: 28px; font-weight: 700; letter-spacing: -0.01em;
 }
-.app-card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-card span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 26px; }
+.app-logo { max-width: 72%; max-height: 56px; min-height: 40px; object-fit: contain; }
+.app-card .ic { width: 36px; height: 36px; }
 
 .app-card.app-edit { flex: 0 0 96px; color: var(--ink-2); }
 .app-card.app-edit:focus { color: #1d1d1f; background: var(--ring); }

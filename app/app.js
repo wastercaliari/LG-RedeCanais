@@ -243,6 +243,8 @@ var ICONS = {
   cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
+  cast: '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   right: '<path d="M9 6l6 6-6 6"/>',
   tv: '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/>',
   hdmi: '<path d="M3 9h18v3l-3 3H6l-3-3z"/><path d="M7 12h10"/>',
@@ -422,18 +424,29 @@ var KNOWN_APPS = [
 function getApps() { return load(APPS_KEY, null) || APPS; }
 function saveApps(list) { store(APPS_KEY, list); }
 
-// cores de cada marca na prateleira (fundo, texto); os demais apps ficam neutros
+// cores e logotipo de cada marca na prateleira: [fundo, texto, arquivo em assets/logos]. Sem logotipo, vai o nome.
 var BRANDS = {
-  "netflix": ["#000", "#E50914"],
-  "youtube.leanback.v4": ["#fff", "#111"],
-  "amazon": ["linear-gradient(#2AA8FF,#0A68D4)", "#fff"],
+  "netflix": ["linear-gradient(#0A0A0A,#000)", "#E50914", "netflix.svg"],
+  "youtube.leanback.v4": ["linear-gradient(#1C1C1E,#09090A)", "#fff", "youtube.png"],
+  "amazon": ["linear-gradient(#2AA8FF,#0A68D4)", "#fff", "prime.png"],
   "com.disney.disneyplus-prod": ["linear-gradient(#173584,#08143F)", "#fff"],
-  "globoplay": ["linear-gradient(135deg,#FF8A1F,#FF2D5A)", "#fff"],
   "globoplaywebos": ["linear-gradient(135deg,#FF8A1F,#FF2D5A)", "#fff"],
-  "hbomax": ["linear-gradient(#5C30E8,#221684)", "#fff"],
-  "com.apple.appletv": ["#111", "#fff"],
+  "com.wbd.stream": ["linear-gradient(#5C30E8,#221684)", "#fff", "max.svg"],
+  "com.hbo.hbomax": ["linear-gradient(#5C30E8,#221684)", "#fff", "max.svg"],
+  "com.apple.appletv": ["linear-gradient(#1C1C1E,#000)", "#fff", "appletv.svg"],
   "com.instantbits.cast.webvideo": ["linear-gradient(#FF8A1F,#E85D00)", "#fff"],
-  "spotify-beehive": ["#121212", "#1ED760"]
+  "spotify-beehive": ["linear-gradient(#1DB954,#0F7A36)", "#fff", "spotify.svg"],
+  "tv.twitch.tv.starshot.lg": ["#9146FF", "#fff", "twitch.svg"],
+  "cdp-30": ["#282A2D", "#E5A00D", "plex.svg"],
+  "hulu": ["linear-gradient(#1CE783,#0B8F4E)", "#fff"],
+  "com.crunchyroll.webapp": ["#F47521", "#fff", "crunchyroll.svg"],
+  "org.jellyfin.webos": ["linear-gradient(#AA5CC3,#00A4DC)", "#fff", "jellyfin.svg"]
+};
+// apps sem marca própria ganham um ícone de linha ao lado do nome
+var APP_ICONS = {
+  "com.instantbits.cast.webvideo": "cast", "com.webos.app.browser": "globe", "com.palm.app.settings": "gear",
+  "com.webos.app.livetv": "tv", "com.webos.app.hdmi1": "hdmi", "com.webos.app.hdmi2": "hdmi",
+  "com.webos.app.hdmi3": "hdmi", "com.webos.app.hdmi4": "hdmi"
 };
 
 function renderApps() {
@@ -444,7 +457,17 @@ function renderApps() {
     var brand = BRANDS[app.id];
     btn._app = app;
     if (brand) { btn.style.background = brand[0]; btn.style.color = brand[1]; }
-    btn.appendChild(el("span", "", app.name));
+    var word = el("span", "", app.name);
+    if (brand && brand[2]) {
+      var logo = el("img", "app-logo");
+      logo.src = "assets/logos/" + brand[2];
+      logo.alt = app.name;
+      logo.onerror = function () { this.parentNode.replaceChild(word, this); };
+      btn.appendChild(logo);
+    } else {
+      if (APP_ICONS[app.id]) btn.appendChild(icon(APP_ICONS[app.id]));
+      btn.appendChild(word);
+    }
     btn.addEventListener("click", function () { launchApp(app); });
     row.appendChild(btn);
   });
@@ -968,12 +991,25 @@ function syncSearchClear() {
   $("search-clear").classList.toggle("hidden", !$("search-input").value);
 }
 
+// Passar o foco pela busca não abre o teclado da TV: o campo fica só de leitura até apertar OK nele.
+function typeSearch() {
+  var input = $("search-input");
+  input.blur();
+  input.readOnly = false;
+  input.focus();
+}
+$("search-input").addEventListener("blur", function () { this.readOnly = true; });
+$("search-input").addEventListener("click", function () { if (this.readOnly) typeSearch(); });
+$("search-input").addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && this.readOnly) { e.preventDefault(); typeSearch(); }
+});
+
 function initChrome() {
   if (LOCAL.updateUrl) { $("key-blue").classList.remove("hidden"); $("go-update").classList.remove("hidden"); }
   renderDrawer();
   $("go-search").appendChild(icon("search"));
   $("go-update").appendChild(icon("refresh"));
-  $("go-search").addEventListener("click", function () { if (!INDEX) return; showCatalog(); renderTabs(); openCurrentList(); $("search-input").focus(); });
+  $("go-search").addEventListener("click", function () { if (!INDEX) return; showCatalog(); renderTabs(); openCurrentList(); typeSearch(); });
   $("go-update").addEventListener("click", openUpdateModal);
   slot("search-ic", "search");
   $("search-clear").appendChild(icon("close"));
@@ -1456,7 +1492,7 @@ function goBack() {
   if (isOpen("app-modal")) { closeAppPicker(); return; }
   if (isOpen("episode-modal")) { closeModal(); return; }
   var a = document.activeElement;
-  if (a && a.tagName === "INPUT") { a.blur(); (document.querySelector(".tab.on") || document.querySelector(".tab")).focus(); return; }   // fecha o teclado
+  if (a && a.tagName === "INPUT" && !a.readOnly) { a.blur(); (document.querySelector(".tab.on") || document.querySelector(".tab")).focus(); return; }   // fecha o teclado
   if (inCatalog) {   // do catálogo volta para a tela inicial, na aba de onde saiu
     var from = activeCategory;
     showHome();
@@ -1502,7 +1538,7 @@ document.addEventListener("keydown", function (e) {
 
   // Dentro da busca, esquerda/direita movem o cursor enquanto houver texto.
   var act = document.activeElement;
-  if (act && act.id === "search-input" && act.value && (key === "ArrowLeft" || key === "ArrowRight")) return;
+  if (act && act.id === "search-input" && !act.readOnly && act.value && (key === "ArrowLeft" || key === "ArrowRight")) return;
 
   moveFocus(key);
   e.preventDefault();
