@@ -79,7 +79,7 @@ def dump(o):
 def pick_featured(items, ranking):
     """Primeiro titulo em alta no TMDB que existe no catalogo (mesmo tipo e mesmo id); None se nenhum."""
     by_key = {("tv" if it.get("isSeries") else "movie", it["tmdb"]): it for it in items if it.get("tmdb")}
-    for kind, tid in ranking:
+    for kind, tid, *_ in ranking:
         if (kind, tid) in by_key:
             return by_key[(kind, tid)]
     return None
@@ -175,14 +175,19 @@ def main():
     films = [it for it in postered if it["category"] == "filmes"]
     try:
         with open(TRENDING, encoding="utf-8") as f:
-            main_item = pick_featured(postered, json.load(f))
+            ranking = json.load(f)
+        main_item = pick_featured(postered, ranking)
     except (OSError, ValueError):
-        main_item = None
+        ranking, main_item = [], None
     trending = main_item is not None
     if not trending:   # sem lista do TMDB (ou nada em comum): o titulo mais novo do site
         main_item = films[0] if films else (postered[0] if postered else None)
     pool = [it for it in postered[:400] if it is not main_item]
     side = [recs[it["id"]] for it in pool[::max(1, len(pool) // 12)][:12]]
+    backdrop = ""
+    if trending:
+        key_main = ["tv" if main_item.get("isSeries") else "movie", main_item["tmdb"]]
+        backdrop = next((r[2] for r in ranking if r[:2] == key_main and len(r) > 2), "")
     index = {
         "v": 1, "build": int(__import__("time").time()), "updatedAt": data.get("updatedAt", ""), "total": len(items),
         "pageFile": FILE_SIZE, "show": 18, "sorts": ["az", "yr"],
@@ -190,7 +195,7 @@ def main():
         "genres": [{"id": g["id"], "label": g["label"]} for g in data.get("genres", [])],
         "counts": counts,
         "s": sorted(shards),   # prefixos de busca que existem (sem arquivo = sem resultado, nao falha de rede)
-        "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side, "trend": 1 if trending else 0},
+        "hero": {"main": recs[main_item["id"]] if main_item else None, "side": side, "trend": 1 if trending else 0, "backdrop": backdrop},
     }
     jsw(os.path.join(OUT, "index.json"), dump(index))
 

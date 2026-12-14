@@ -16,13 +16,13 @@ PAGES = 5   # 20 por pagina: os 100 mais em alta
 
 
 def ranking(results):
-    """[["movie"|"tv", id], ...] na ordem do TMDB, sem pessoas nem repetidos."""
+    """[["movie"|"tv", id, imagem larga], ...] na ordem do TMDB, sem pessoas nem repetidos."""
     out, seen = [], set()
     for r in results:
         pair = (r.get("media_type"), r.get("id"))
         if pair[0] in ("movie", "tv") and pair[1] and pair not in seen:
             seen.add(pair)
-            out.append(list(pair))
+            out.append([pair[0], pair[1], r.get("backdrop_path") or ""])
     return out
 
 

@@ -78,8 +78,11 @@ Testes da lógica do catálogo: `python -m unittest discover tests`.
 
 ## Controle remoto
 
-Setas navegam (por proximidade), OK abre, Voltar fecha o modal, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha Lista.
+A primeira tela (abas, 3 destaques e apps) não rola; para baixo abre a gaveta (entradas, atalhos, tempo e cripto). O catálogo abre pelas abas ou pela busca. Setas navegam, OK abre, Voltar fecha a janela ou volta ao topo, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha lista (num app da prateleira, remove o app). O lápis no fim da prateleira abre "Aplicativos da tela": mover, remover e adicionar só com OK. Claro de dia e escuro à noite; no PC, `&theme=day` ou `&theme=night` força um deles.
 
 ## Créditos
+
+- Desenho da tela inspirado no [Free My TV](https://github.com/simbasjungles/free-my-tv) (MIT, © Free My TV contributors).
+- Fonte Inter, SIL Open Font License (`app/fonts/LICENSE-Inter.txt`).
 
 Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
