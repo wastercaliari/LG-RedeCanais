@@ -1,89 +1,124 @@
-# Minha Home TV (webOS)
+<div align="center">
 
-Tela inicial própria para a TV LG (`192.168.100.57`): catálogo com capas, gêneros, busca e Minha Lista.
-HTML/CSS/JS puros, sem dependências. A TV (65NU850BPSA, firmware 43.22.26) roda Chrome 132 segundo medição feita por SSH, então aceita JS e CSS modernos; o código segue simples por escolha, não por limitação.
+# Minha Home TV (LG webOS)
 
-## Como funciona
+**Tela inicial personalizada para Smart TVs LG com catálogo próprio, capas do TMDB, busca instantânea e atalhos para os seus aplicativos — 100% controlada pelo controle remoto.**
 
-- **Catálogo:** títulos e links vêm só do mapa do site (o mesmo script está em `/mapafilmes.html` e `/mapa.html`, com os blocos `mapa` e `mapafilmes`).
-  Capas, descrições, gêneros e ano vêm do **TMDB**, consultados uma vez no PC e gravados em arquivos de dados.
-- **O app (`app/`) não tem dados dentro** (16 KB). Ele lê tudo do GitHub Pages, sob demanda:
-  índice pequeno ao abrir, 18 títulos por vez, mais páginas conforme se rola; detalhes, busca e capas só quando preciso.
-- **A chave do TMDB nunca vai no app nem no site publicado.** Fica em `.env` (fora do git), usada só no PC.
+![webOS](https://img.shields.io/badge/webOS-LG%20Smart%20TV-a50034?style=for-the-badge)
+![Catálogo](https://img.shields.io/badge/Cat%C3%A1logo-23.957%20t%C3%ADtulos-2563eb?style=for-the-badge)
+![Stack](https://img.shields.io/badge/HTML%20%2F%20CSS%20%2F%20JS-Zero%20depend%C3%AAncias-10b981?style=for-the-badge)
+![Nuvem](https://img.shields.io/badge/Atualiza%C3%A7%C3%A3o-GitHub%20Pages%20%2B%20Actions-1f2937?style=for-the-badge)
 
-## Estrutura
+</div>
 
-| Pasta/arquivo | Função |
+---
+
+## Demonstração
+
+### Tela Inicial, Gaveta e Temas (Dia / Noite)
+> Navegação fluida por setas entre os **3 destaques**, **Meus aplicativos**, a **gaveta inferior** (Entradas HDMI, Atalhos, Previsão do tempo e Cripto) e troca automática entre tema escuro à noite e claro de dia.
+
+<p align="center">
+  <img src="docs/demo-home.gif" alt="Tela inicial, gaveta e temas do Minha Home TV" width="900" />
+</p>
+
+### Catálogo, Filtros e Detalhes
+> Abas por categoria (*Filmes, Séries, Novelas, Animes, Desenhos, Doramas* e *Minha lista*), grade paginada sob demanda, filtros por gênero/ordenação e modal de detalhes com sinopse, episódios e botões de reprodução.
+
+<p align="center">
+  <img src="docs/demo-catalogo.gif" alt="Catálogo, filtros e modal de episódios do Minha Home TV" width="900" />
+</p>
+
+---
+
+## Controle Remoto e Botões
+
+Projetado para uso no sofá com o controle remoto tradicional (sem mouse nem Magic Remote):
+
+| Tecla / Botão | Ação |
 |---|---|
-| `app/` | o app (index.html, style.css, app.js, appinfo.json) |
-| `build.py` / `deploy.py` | gera o `.ipk` e instala/abre na TV via SSH (porta 9922) |
-| `catalog/catalogo.json` | catálogo completo (fonte; **não** vai para a TV) |
-| `catalog/update_from_map.py` | compara os mapas do site com o catálogo e inclui o que for novo |
-| `catalog/enrich_tmdb.py` | consulta o TMDB (capa, descrição, gêneros, ano); usa cache, só o que é novo |
-| `catalog/apply_listing_data.py` | aplica os dados ao catálogo e classifica as séries (anime, desenho, novela, dorama) |
-| `catalog/build_pages.py` | gera `site/` em JSON puro (listas paginadas, detalhes, busca, índice) |
-| `catalog/publish_pages.py` | publica `site/` na branch `gh-pages` (GitHub Pages); recusa catálogo com menos de 10 mil títulos |
-| `catalog/jsonio.py` | gravação segura (arquivo temporário + troca), para um corte no meio não estragar o catálogo |
-| `tests/` | testes do casamento com o TMDB, classificação, leitura dos mapas e trava do pacote |
-| `catalog/edge_map_export.js` | exporta os mapas do site a partir do Edge (o site bloqueia nuvem e clientes HTTP) |
-| `.env` | `TMDB_READ_TOKEN` / `TMDB_API_KEY` (não versionado) |
+| **Setas** | Navegam entre abas, destaques, prateleira de apps, gaveta e grade do catálogo |
+| **OK / Enter** | Abre o título, inicia o app ou seleciona filtro/episódio |
+| **Voltar (`Back`)** | Fecha o modal/menu aberto ou retorna ao topo da tela |
+| **Botão Amarelo** *(tecla `F` no PC)* | Adiciona ou remove o título em **Minha lista** (na prateleira, remove o app) |
+| **Ícone de Lápis** *(fim da prateleira)* | Abre **Aplicativos da tela** para reordenar, remover ou adicionar apps só com **OK** |
+| **Lupa (Topo)** | Abre a busca rápida por prefixo de título em todo o catálogo |
+| **Botão Azul** *(cópia do dono)* | Lê o mapa na TV e envia ao Cloudflare Worker para atualizar o catálogo na nuvem |
 
-## Atualizar o catálogo (a partir do PC)
+---
 
-1. Com o receptor local ligado, abra os dois mapas no Edge e execute `catalog/edge_map_export.js`
-   (lê o que já está na aba, sem requisições extras ao site).
-2. ```powershell
-   python catalog/update_from_map.py <coleta.jsonl> --stamp-new --write
-   python catalog/enrich_tmdb.py
-   python catalog/apply_listing_data.py catalog/cache/tmdb.jsonl --write
-   python catalog/build_pages.py
-   python catalog/publish_pages.py
-   ```
-3. A TV passa a ver o catálogo novo sozinha (cache do GitHub Pages: ~10 min). Não precisa reinstalar o app.
+## Como funciona por baixo dos panos
 
-> O site responde 403 a servidores em nuvem, então a **leitura** dos mapas não pode rodar lá. A TV, que o site aceita, lê os mapas e os entrega a um relé; o resto roda na nuvem (ver abaixo).
+- **App leve (~16 KB de lógica):** `app/` não embute o catálogo de 24 mil títulos. Ele carrega apenas um índice compacto (`index.json`) do **GitHub Pages** e busca páginas de 18 títulos, detalhes e busca sob demanda.
+- **Domínios dinâmicos e autônomos na nuvem:** o endereço base (`siteBase` / `toonsBase`) vem do `index.json` no GitHub Pages. O workflow `.github/workflows/check-domains.yml` verifica periodicamente o canal/grupo de avisos no Telegram via `Telethon` (com credenciais protegidas nos *Secrets* do GitHub) e atualiza o `index.json` automaticamente quando o domínio muda — sem precisar reinstalar o `.ipk` na TV.
+- **Atualização do catálogo pela TV (cópia do dono):**
+  ```text
+  TV (botão azul) ─▶ Cloudflare Worker (worker/worker.js) ─▶ branch "inbox" + GitHub Actions
+                                                                   │
+                                        TMDB + build_pages.py ◀────┘
+                                                  │
+                                                  ▼
+                                      GitHub Pages (gh-pages) ─▶ Todas as TVs atualizadas
+  ```
+- **Chaves protegidas:** a chave do TMDB fica apenas em `.env` / *Secrets* do GitHub; nunca entra no app nem na branch `gh-pages`.
 
-## Atualizar o catálogo pela TV (relé no Cloudflare + GitHub Actions)
+---
 
-```
-TV (botão azul, 1 requisição ao site) -> Worker (worker/worker.js) -> branch "inbox" (maps.b64) + dispara o workflow
-   -> GitHub Actions (.github/workflows/update-catalog.yml): valida, TMDB, gera páginas, publica
-```
+## Testar no PC (sem TV)
 
-Configuração única (feita por você, em contas suas):
-
-1. **Branch `inbox`**: crie no repositório uma branch órfã com um arquivo qualquer (ex. `README`). O Worker grava `maps.b64` nela.
-2. **Segredo do repositório** (Settings > Secrets > Actions): `TMDB_READ_TOKEN`. Em Settings > Pages, a fonte deve ser a branch `gh-pages`.
-3. **Worker** (dashboard do Cloudflare > Workers > criar > colar `worker/worker.js`), com as variáveis `UPDATE_KEY` (uma frase longa inventada por você), `GITHUB_TOKEN` (token do GitHub restrito a este repositório, permissões *Contents: read and write* e *Actions: read and write*; é segredo) e `GITHUB_REPO` (`dono/repositório`).
-4. **Só na sua cópia do app**: copie `worker/localconfig.example.js` para `app/localconfig.js` (ignorado pelo git) com a URL do Worker e a mesma `UPDATE_KEY`. Quem não tem esse arquivo vê o botão azul só em modo teste (nada é enviado).
-
-Uso: no app, aperte o botão azul duas vezes (a segunda confirma). Proteções: o Worker exige a chave, 3 MB no máximo e um envio a cada 10 min; o Actions recusa mapas pequenos (`inbox_to_jsonl.py`), mais de 1500 títulos novos de uma vez (`MAX_NEW`) e nunca remove títulos.
-Não distribua o app com `localconfig.js`: cada TV de quem o recebesse passaria a consultar o Rede Canais.
-
-## Instalar o app na TV
+Sirva a raiz do projeto e abra no navegador com `?data=../site/` (esse parâmetro só funciona em `localhost` / `127.0.0.1`):
 
 ```powershell
-python build.py
-python deploy.py 192.168.100.57
+python -m http.server 8000
 ```
 
-Para testar no PC sem a TV: sirva a raiz do projeto (`python -m http.server 8000`) e abra
-`http://127.0.0.1:8000/app/index.html?data=../site/` (o `?data=` só vale em localhost; na TV é ignorado).
+- Padrão: `http://127.0.0.1:8000/app/index.html?data=../site/`
+- Forçar tema: adicione `&theme=night` ou `&theme=day`
 
-O Developer Mode expira em cerca de 40 dias e leva o app junto. `python renew_devmode.py` renova
-(TV ligada); no PC do dono, a tarefa agendada `MinhaHomeTV-DevMode` faz isso todo dia, e o resultado
-fica em `catalog/cache/devmode_renew.log`.
+---
 
-Testes da lógica do catálogo: `python -m unittest discover tests`.
+## Empacotar e Instalar na TV LG (webOS)
 
-## Controle remoto
+> **Para uso pessoal** (com seu `app/localconfig.js` e botão azul):
+> ```powershell
+> python build.py
+> python deploy.py 192.168.100.57
+> ```
+>
+> **Para distribuir para outras pessoas** (omite `app/localconfig.js` automaticamente, sem levar suas chaves):
+> ```powershell
+> python build.py --public
+> ```
+> O pacote gerado em `dist/com.meu.hometv_1.0.0_public.ipk` mantém **todas** as funções do app, catálogo atualizado e troca automática de domínio via GitHub Pages.
 
-A primeira tela (abas, 3 destaques e apps) não rola; para baixo abre a gaveta (entradas, atalhos, tempo e cripto). O catálogo abre pelas abas ou pela busca. Setas navegam, OK abre, Voltar fecha a janela ou volta ao topo, **botão amarelo** (tecla `F` no PC) adiciona/remove da Minha lista (num app da prateleira, remove o app). O lápis no fim da prateleira abre "Aplicativos da tela": mover, remover e adicionar só com OK. Claro de dia e escuro à noite; no PC, `&theme=day` ou `&theme=night` força um deles.
+- **Developer Mode:** o modo desenvolvedor da LG expira em ~40 dias e remove os apps instalados. O script `renew_devmode.py` renova o prazo via SSH local quando a TV está ligada.
+
+---
+
+## Estrutura do Projeto
+
+| Pasta / Arquivo | Função |
+|---|---|
+| `app/` | Interface webOS (`index.html`, `style.css`, `app.js`, `appinfo.json`, fontes e ícones) |
+| `docs/` | GIFs de demonstração usados neste `README.md` (não vão para o `.ipk`) |
+| `build.py` / `deploy.py` | Gera o `.ipk` (`--public` para distribuição) e instala/abre na TV via SSH (`9922`) |
+| `catalog/domains.json` | Domínios ativos (`siteBase`, `toonsBase`) injetados no `index.json` |
+| `catalog/check_telegram_domain.py` | Consulta o grupo no Telegram (`Telethon`) e atualiza domínios na nuvem |
+| `catalog/update_from_map.py` | Compara os mapas coletados com `catalog/catalogo.json` e inclui novos títulos |
+| `catalog/enrich_tmdb.py` | Enriquece capas, sinopses, gêneros e ano via TMDB (com cache) |
+| `catalog/apply_listing_data.py` | Classifica categorias (*Filmes, Séries, Novelas, Animes, Desenhos, Doramas*) |
+| `catalog/build_pages.py` | Gera os JSONs paginados em `site/` |
+| `catalog/publish_pages.py` | Publica `site/` na branch `gh-pages` |
+| `worker/worker.js` | Relé no Cloudflare Worker para recebimento dos mapas pela TV |
+| `.github/workflows/` | Workflows de atualização do catálogo (`update-catalog.yml`) e domínios (`check-domains.yml`) |
+| `tests/` | Suíte de testes unitários (`python -m unittest discover tests`) |
+
+---
 
 ## Créditos
 
 - Desenho da tela inspirado no [Free My TV](https://github.com/simbasjungles/free-my-tv) (MIT, © Free My TV contributors).
-- Logotipos dos apps: Simple Icons (CC0) e arquivos do Free My TV; as marcas são de seus donos.
-- Fonte Inter, SIL Open Font License (`app/fonts/LICENSE-Inter.txt`).
+- Logotipos dos aplicativos: Simple Icons (CC0) e arquivos do Free My TV; as marcas pertencem a seus respectivos donos.
+- Fonte **Inter** sob SIL Open Font License (`app/fonts/LICENSE-Inter.txt`).
 
-Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
+*Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.*
