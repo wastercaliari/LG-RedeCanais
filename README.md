@@ -31,6 +31,22 @@
 
 ---
 
+## Catálogo e Conteúdo
+
+O app carrega sob demanda **23.957 títulos** organizados por categoria, com links do catálogo do **RedeCanais** e metadados (capas, sinopses, gêneros e ano) enriquecidos pelo **TMDB**:
+
+| Categoria | Quantidade |
+|---|---|
+| Filmes | **19.422** |
+| Séries | **2.720** |
+| Animes | **985** |
+| Doramas | **428** |
+| Desenhos | **301** |
+| Novelas | **101** |
+| **Total** | **23.957** |
+
+---
+
 ## Controle Remoto e Botões
 
 Projetado para uso no sofá com o controle remoto tradicional (sem mouse nem Magic Remote):
@@ -47,11 +63,13 @@ Projetado para uso no sofá com o controle remoto tradicional (sem mouse nem Mag
 
 ---
 
-## Como funciona por baixo dos panos
+## Atualizações 100% em Nuvem
 
-- **App leve (~16 KB de lógica):** `app/` não embute o catálogo de 24 mil títulos. Ele carrega apenas um índice compacto (`index.json`) do **GitHub Pages** e busca páginas de 18 títulos, detalhes e busca sob demanda.
-- **Domínios dinâmicos e autônomos na nuvem:** o endereço base (`siteBase` / `toonsBase`) vem do `index.json` no GitHub Pages. O workflow `.github/workflows/check-domains.yml` verifica periodicamente o canal/grupo de avisos no Telegram via `Telethon` (com credenciais protegidas nos *Secrets* do GitHub) e atualiza o `index.json` automaticamente quando o domínio muda — sem precisar reinstalar o `.ipk` na TV.
-- **Atualização do catálogo pela TV (cópia do dono):**
+O pacote instalado na TV não embute o catálogo nem URLs fixas — tudo vem do `index.json` hospedado no **GitHub Pages**:
+
+- **Novos títulos automaticamente:** quando o catálogo é atualizado e publicado na branch `gh-pages`, todas as TVs passam a ver os novos filmes, séries e episódios ao abrir o app, **sem precisar reinstalar o `.ipk`**.
+- **Troca automática de domínio:** o workflow `.github/workflows/check-domains.yml` monitora o canal/grupo de avisos no Telegram via `Telethon` e atualiza o `index.json` automaticamente sempre que o domínio do RedeCanais muda. As TVs recebem o novo endereço na hora, sem nenhuma ação do usuário.
+- **Fluxo de atualização (cópia do dono):**
   ```text
   TV (botão azul) ─▶ Cloudflare Worker (worker/worker.js) ─▶ branch "inbox" + GitHub Actions
                                                                    │
@@ -60,7 +78,28 @@ Projetado para uso no sofá com o controle remoto tradicional (sem mouse nem Mag
                                                   ▼
                                       GitHub Pages (gh-pages) ─▶ Todas as TVs atualizadas
   ```
-- **Chaves protegidas:** a chave do TMDB fica apenas em `.env` / *Secrets* do GitHub; nunca entra no app nem na branch `gh-pages`.
+- **Chaves protegidas:** credenciais do TMDB e do Telegram ficam apenas em `.env` / *Secrets* do GitHub; nunca entram no app nem na branch `gh-pages`.
+
+---
+
+## Como Instalar na TV LG (webOS)
+
+Qualquer pessoa pode instalar o app na TV seguindo estes 4 passos:
+
+1. **Ativar o Developer Mode na TV:** abra a **LG Content Store** na TV, instale e abra o app **Developer Mode**, entre com sua conta LG e ative **Dev Mode Status** (e **Key Server** se for instalar pelo terminal).
+2. **Gerar (ou baixar) o pacote público:**
+   ```powershell
+   git clone https://github.com/wastercaliari/webos-cloud-tv.git
+   cd webos-cloud-tv
+   python build.py --public
+   ```
+   Isso gera o arquivo `dist/com.meu.hometv_1.0.0_public.ipk` (sem chaves pessoais, com catálogo e troca automática de domínio 100% ativos).
+3. **Instalar na TV:** com a TV ligada na mesma rede, envie o pacote pelo terminal ou usando o **webOS Dev Manager**:
+   ```powershell
+   python deploy.py <IP-DA-TV>
+   ```
+   *(Para uso pessoal do dono com `app/localconfig.js` e botão azul, use `python build.py` sem `--public`.)*
+4. **Renovar o Developer Mode a cada ~40 dias:** o modo desenvolvedor da LG expira periodicamente e remove apps instalados manualmente. Basta abrir o app Developer Mode na TV para renovar o prazo (ou rodar `python renew_devmode.py` na rede local).
 
 ---
 
@@ -74,24 +113,6 @@ python -m http.server 8000
 
 - Padrão: `http://127.0.0.1:8000/app/index.html?data=../site/`
 - Forçar tema: adicione `&theme=night` ou `&theme=day`
-
----
-
-## Empacotar e Instalar na TV LG (webOS)
-
-> **Para uso pessoal** (com seu `app/localconfig.js` e botão azul):
-> ```powershell
-> python build.py
-> python deploy.py 192.168.100.57
-> ```
->
-> **Para distribuir para outras pessoas** (omite `app/localconfig.js` automaticamente, sem levar suas chaves):
-> ```powershell
-> python build.py --public
-> ```
-> O pacote gerado em `dist/com.meu.hometv_1.0.0_public.ipk` mantém **todas** as funções do app, catálogo atualizado e troca automática de domínio via GitHub Pages.
-
-- **Developer Mode:** o modo desenvolvedor da LG expira em ~40 dias e remove os apps instalados. O script `renew_devmode.py` renova o prazo via SSH local quando a TV está ligada.
 
 ---
 
