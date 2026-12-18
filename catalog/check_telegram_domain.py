@@ -109,16 +109,33 @@ async def resolve_chat(client, chat_ref):
         raise RuntimeError(f"Grupo/chat nao encontrado nos dialogos: {chat_ref}")
 
 
-async def fetch_group_messages(api_id, api_hash, session_str, chat_ref, limit=30):
+def message_texts(msg):
+    parts = []
+    if getattr(msg, "message", None):
+        parts.append(msg.message)
+    for ent in getattr(msg, "entities", None) or []:
+        url = getattr(ent, "url", None)
+        if url:
+            parts.append(url)
+    return "\n".join(parts)
+
+
+async def fetch_group_messages(api_id, api_hash, session_str, chat_ref, limit=80):
     from telethon import TelegramClient
     from telethon.sessions import StringSession
+    from telethon.tl.types import InputMessagesFilterPinned
 
     async with TelegramClient(StringSession(session_str), api_id, api_hash) as client:
         entity = await resolve_chat(client, chat_ref)
         texts = []
         async for msg in client.iter_messages(entity, limit=limit):
-            if msg.message:
-                texts.append(msg.message)
+            t = message_texts(msg)
+            if t:
+                texts.append(t)
+        async for msg in client.iter_messages(entity, filter=InputMessagesFilterPinned, limit=10):
+            t = message_texts(msg)
+            if t:
+                texts.append(t)
         return texts
 
 
