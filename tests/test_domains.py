@@ -49,6 +49,40 @@ class DomainsTest(unittest.TestCase):
             self.assertGreater(data["build"], 100)
             self.assertFalse(check_telegram_domain.apply_to_index(idx, {"siteBase": "https://www.redecanais.ng", "toonsBase": ""}))
 
+    def test_build_public_omits_localconfig(self):
+        import io as _io
+        import tarfile
+        sys.path.insert(0, ROOT)
+        import build
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = os.path.join(tmp, "app")
+            dist_dir = os.path.join(tmp, "dist")
+            os.makedirs(app_dir)
+            with open(os.path.join(app_dir, "appinfo.json"), "w", encoding="utf-8") as f:
+                json.dump({"id": "com.test.tv", "version": "1.0.0", "title": "Test"}, f)
+            with open(os.path.join(app_dir, "index.html"), "w", encoding="utf-8") as f:
+                f.write("<html></html>")
+            with open(os.path.join(app_dir, "localconfig.js"), "w", encoding="utf-8") as f:
+                f.write("window.LOCAL = { key: 'secret' };")
+            old_app, old_dist = build.APP_DIR, build.DIST_DIR
+            try:
+                build.APP_DIR, build.DIST_DIR = app_dir, dist_dir
+                build.main(["--public"])
+            finally:
+                build.APP_DIR, build.DIST_DIR = old_app, old_dist
+            ipk = os.path.join(dist_dir, "com.test.tv_1.0.0_public.ipk")
+            self.assertTrue(os.path.isfile(ipk))
+            raw = open(ipk, "rb").read()
+            idx = raw.find(b"data.tar.gz")
+            self.assertGreater(idx, 0)
+            size_start = idx + 16 + 12 + 6 + 6 + 8
+            size = int(raw[size_start:size_start + 10].decode("ascii").strip())
+            data_start = idx + 60
+            with tarfile.open(fileobj=_io.BytesIO(raw[data_start:data_start + size]), mode="r:gz") as tar:
+                names = tar.getnames()
+            self.assertTrue(any(n.endswith("/index.html") for n in names))
+            self.assertFalse(any(n.endswith("/localconfig.js") for n in names))
+
 
 if __name__ == "__main__":
     unittest.main()

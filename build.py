@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Empacota meu-webos-home/app/ em dist/com.meu.hometv_1.0.0_all.ipk sem depender do webOS CLI."""
+import argparse
 import io
 import json
 import os
@@ -67,7 +68,11 @@ def ar_entry(name, data):
     return head + data + (b"\n" if len(data) % 2 else b"")
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Empacota app/ em .ipk para webOS")
+    ap.add_argument("--public", action="store_true", help="Omite localconfig.js para distribuir com seguranca")
+    args = ap.parse_args(argv)
+
     ensure_icons()
     with open(os.path.join(APP_DIR, "appinfo.json"), encoding="utf-8") as f:
         info = json.load(f)
@@ -84,6 +89,9 @@ def main():
         if rel_dir != ".":
             data_entries.append((target_dir, None))
         for fn in sorted(filenames):
+            if args.public and fn.lower() == "localconfig.js":
+                print("ignorado (modo --public): localconfig.js")
+                continue
             if SECRET_NAME.search(fn):
                 raise SystemExit(f"ERRO: arquivo suspeito em app/: {fn}. Tire-o dali; o pacote vai para a TV e pode ser distribuido.")
             if os.path.splitext(fn)[1].lower() not in WEB_EXT:
@@ -109,7 +117,8 @@ def main():
     control_tgz = tar_gz([(".", None), ("./control", control_txt)])
 
     os.makedirs(DIST_DIR, exist_ok=True)
-    ipk_path = os.path.join(DIST_DIR, f"{app_id}_{version}_all.ipk")
+    suffix = "public" if args.public else "all"
+    ipk_path = os.path.join(DIST_DIR, f"{app_id}_{version}_{suffix}.ipk")
     with open(ipk_path, "wb") as f:
         f.write(b"!<arch>\n")
         f.write(ar_entry("debian-binary", b"2.0\n"))
