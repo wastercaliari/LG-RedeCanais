@@ -1,0 +1,67 @@
+# Verifica periodicamente o grupo privado do RedeCanais no Telegram e atualiza
+# catalog/domains.json (main) e index.json (gh-pages) quando o dominio mudar.
+# Segredos necessarios no repositorio: TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION.
+name: Verificar dominio no Telegram
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+concurrency: check-domains
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Telethon
+        run: pip install --no-cache-dir telethon
+
+      - name: Consultar grupo no Telegram
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELEGRAM_SESSION: ${{ secrets.TELEGRAM_SESSION }}
+          TELEGRAM_CHAT: "-6052143956"
+        run: python catalog/check_telegram_domain.py
+
+      - name: Verificar se houve mudanca
+        id: diff
+        run: |
+          if git diff --quiet catalog/domains.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Salvar domains.json na main
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "atualizador"
+          git config user.email "atualizador@users.noreply.github.com"
+          git add catalog/domains.json
+          git commit -m "dominio: atualizado via Telegram"
+          git push origin HEAD:main
+
+      - name: Atualizar index.json na gh-pages
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" /tmp/gh-pages
+          python catalog/check_telegram_domain.py --apply-to /tmp/gh-pages/index.json
+          cd /tmp/gh-pages
+          git config user.name "atualizador"
+          git config user.email "atualizador@users.noreply.github.com"
+          git add index.json
+          git diff --cached --quiet || (git commit -m "dominio: atualizado via Telegram" && git push origin gh-pages)

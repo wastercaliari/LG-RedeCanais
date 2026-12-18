@@ -11,6 +11,7 @@ site/
 # credenciais e arquivos pessoais: nunca versionar
 *LOGIN*.txt
 *login*.txt
+*credenciais*.txt
 catalog/redetoons/
 catalog/amostra_redetoons.html
 

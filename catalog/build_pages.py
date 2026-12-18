@@ -24,10 +24,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "catalog", "catalogo.json")
 OUT = os.path.join(ROOT, "site")
 TRENDING = os.path.join(ROOT, "catalog", "cache", "trending.json")   # gerado por fetch_trending.py
+DOMAINS_FILE = os.path.join(ROOT, "catalog", "domains.json")
 
 FILE_SIZE = 72
 TMDB_PREFIX = "https://image.tmdb.org/t/p/w342"
-BASE = "https://www.redecanais.bi"
+BASE = "https://www.redecanais.ng"
+_RE_REDECANAIS = re.compile(r"^https?://(?:www\.)?redecanais\.[^/]+", re.I)
 STOP = {"de", "do", "da", "dos", "das", "o", "a", "os", "as", "e", "em", "um", "uma", "no", "na",
         "para", "com", "the", "of", "and", "to", "in", "on"}
 
@@ -63,7 +65,19 @@ def quality_of(raw):
 
 
 def rel(url):
-    return url[len(BASE):] if url.startswith(BASE) else url
+    return _RE_REDECANAIS.sub("", url) if url else ""
+
+
+def load_domains():
+    try:
+        with open(DOMAINS_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return {
+            "siteBase": str(d.get("siteBase") or BASE).rstrip("/"),
+            "toonsBase": str(d.get("toonsBase") or "").rstrip("/"),
+        }
+    except (OSError, ValueError):
+        return {"siteBase": BASE, "toonsBase": ""}
 
 
 def jsw(path, text):
@@ -188,8 +202,10 @@ def main():
     if trending:
         key_main = ["tv" if main_item.get("isSeries") else "movie", main_item["tmdb"]]
         backdrop = next((r[2] for r in ranking if r[:2] == key_main and len(r) > 2), "")
+    domains = load_domains()
     index = {
         "v": 1, "build": int(__import__("time").time()), "updatedAt": data.get("updatedAt", ""), "total": len(items),
+        "siteBase": domains["siteBase"], "toonsBase": domains["toonsBase"],
         "pageFile": FILE_SIZE, "show": 18, "sorts": ["az", "yr"],
         "categories": categories,
         "genres": [{"id": g["id"], "label": g["label"]} for g in data.get("genres", [])],

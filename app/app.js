@@ -14,9 +14,9 @@ var DATA_BASE = (function () {
 })();
 var DATA_VER = ""; // preenchido com o numero da versao do indice (evita cache velho)
 var TMDB_IMG = "https://image.tmdb.org/t/p/w342";
-var SITE = "https://www.redecanais.bi";
-var TOONS = "https://redetoons.cv/br/titles/"; // o id do título lá é o mesmo do TMDB
-var TOONS_WATCH = "https://redetoons.cv/br/watch/"; // inicia o filme direto: /br/watch/<id TMDB>?type=movie
+var SITE = "https://www.redecanais.ng";
+var TOONS = "";       // preenchido por index.json (toonsBase); vazio oculta os botoes do RedeToons
+var TOONS_WATCH = "";
 
 var APPS = [
   { id: "com.instantbits.cast.webvideo", name: "Web Caster" },
@@ -1312,7 +1312,7 @@ function openEpisodeModal(item) {
   // Segunda opção: o RedeToons usa o id do TMDB nos endereços, então dá para abrir o mesmo título lá.
   // O app não sabe se ele existe no outro site; se não existir, a página dele mostra erro e é só voltar.
   var btnToons = $("btn-open-toons");
-  if (item.tmdb) {
+  if (item.tmdb && TOONS) {
     btnToons.classList.remove("hidden");
     btnToons.onclick = function () {
       launchApp({ id: "com.webos.app.browser", name: "Navegador" }, TOONS + item.tmdb);
@@ -1322,7 +1322,7 @@ function openEpisodeModal(item) {
   }
   // Filmes: abre o player do RedeToons direto, dentro da janela do app (sem barra de endereços).
   var btnWatch = $("btn-watch-toons");
-  var watchOn = !!(item.tmdb && !item.isSeries);
+  var watchOn = !!(item.tmdb && !item.isSeries && TOONS_WATCH);
   if (watchOn) {
     btnWatch.classList.remove("hidden");
     btnWatch.onclick = function () { openInApp(TOONS_WATCH + item.tmdb + "?type=movie"); };
@@ -1559,8 +1559,18 @@ function boot() {
   });
 }
 
+function applyDomains(index) {
+  if (index.siteBase) SITE = String(index.siteBase).replace(/\/+$/, "");
+  if (typeof index.toonsBase === "string") {
+    var tb = index.toonsBase.replace(/\/+$/, "");
+    TOONS = tb ? tb + "/br/titles/" : "";
+    TOONS_WATCH = tb ? tb + "/br/watch/" : "";
+  }
+}
+
 function start(index) {
   INDEX = index;
+  applyDomains(index);
   DATA_VER = String(INDEX.build || "");
   SHOW = INDEX.show || SHOW;
   INDEX.categories.forEach(function (c) { catLabels[c.id] = c.label; });
