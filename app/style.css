@@ -71,7 +71,8 @@ button { background: none; border: 0; cursor: pointer; }
 
 .topbar { display: flex; align-items: center; height: 80px; }
 .brand { font-size: 68px; font-weight: 600; line-height: 80px; white-space: nowrap; }
-.brand-btn { min-width: 160px; height: 80px; margin-left: -16px; padding: 0 16px; border-radius: 24px; text-align: left; }
+.brand-btn { display: flex; align-items: center; gap: 10px; min-width: 160px; height: 80px; margin-left: -16px; padding: 0 16px; border-radius: 24px; text-align: left; }
+.brand-icon { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
 .brand-btn.empty::before { content: "Adicionar nome"; font-size: 26px; font-weight: 500; color: var(--ink-2); opacity: 0; }
 .brand-btn.empty:focus::before { opacity: 1; }
 .status { flex: 1; padding: 0 32px; font-size: 22px; color: var(--ink-2); }

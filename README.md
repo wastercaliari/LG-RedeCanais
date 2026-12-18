@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="WebOS Cloud TV" width="128" />
+
 # WebOS Cloud TV (LG webOS)
 
 **Tela inicial personalizada para Smart TVs LG com catálogo próprio, capas do TMDB, busca instantânea e atalhos para os seus aplicativos — 100% controlada pelo controle remoto.**

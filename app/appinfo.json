@@ -8,7 +8,7 @@
   "icon": "assets/icon.png",
   "largeIcon": "assets/largeIcon.png",
   "bgColor": "#0b0f17",
-  "iconColor": "#2563eb",
+  "iconColor": "#0f172a",
   "resolution": "1920x1080",
   "handlesRelaunch": false,
   "supportQuickStart": true,
