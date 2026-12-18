@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Empacota meu-webos-home/app/ em dist/com.meu.hometv_1.0.0_all.ipk sem depender do webOS CLI."""
+"""Empacota app/ (WebOS Cloud TV) em dist/com.meu.hometv_1.0.0_all.ipk sem depender do webOS CLI."""
 import argparse
 import io
 import json
@@ -109,7 +109,7 @@ def main(argv=None):
         f"Priority: optional\n"
         f"Architecture: all\n"
         f"Installed-Size: {len(data_tgz)}\n"
-        f"Maintainer: {info.get('vendor', 'MeuProjeto')}\n"
+        f"Maintainer: {info.get('vendor', 'WebOS Cloud TV')}\n"
         f"Description: {info.get('title', app_id)}\n"
         f"webOS-Package-Format-Version: 2\n"
         f"webOS-Application-Id: {app_id}\n"

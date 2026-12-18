@@ -47,7 +47,7 @@ def main():
         run(["git", "push", "-f", "-q", "origin", "gh-pages"], tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print("publicado. Em ~1 minuto: https://wastercaliari.github.io/LG-RedeCanais/index.json")
+    print("publicado. Em ~1 minuto: https://wastercaliari.github.io/webos-cloud-tv/index.json")
 
 
 if __name__ == "__main__":

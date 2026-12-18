@@ -1,11 +1,11 @@
-// Minha Home TV — lógica da tela inicial.
+// WebOS Cloud TV — lógica da tela inicial.
 // JS simples (var/function), sem dependências. A TV usa Chrome 132 e aceitaria JS moderno; o estilo simples é escolha, não limite.
 //
 // Os dados NÃO vêm de um catálogo único: o app carrega só um índice pequeno (data/index.js) e busca as listas,
 // os detalhes e a busca em arquivos pequenos, sob demanda, conforme o usuário navega e rola a tela.
 // Para servir esses arquivos de um site (ex.: GitHub Pages), troque DATA_BASE pela URL da pasta "data/".
 
-var PAGES_URL = "https://wastercaliari.github.io/LG-RedeCanais/";
+var PAGES_URL = "https://wastercaliari.github.io/webos-cloud-tv/";
 // Teste local: http://127.0.0.1:8000/app/index.html?data=../site/ (servidor na raiz do projeto)
 var DATA_BASE = (function () {
   var m = location.search.match(/[?&]data=([^&]+)/);
@@ -112,7 +112,7 @@ function gzipB64(str, cb) {
 var UPDATE_EVERY = 7 * 86400000;   // o catálogo desta TV é atualizado de 7 em 7 dias
 
 /* ---- nome da tela inicial (editável) ---- */
-var TITLE_KEY = "mht_title", TITLE_DEFAULT = "Minha Home TV";
+var TITLE_KEY = "mht_title", TITLE_DEFAULT = "WebOS Cloud TV";
 function getTitle() { var t = load(TITLE_KEY, null); return t === null ? TITLE_DEFAULT : t; }
 function renderTitle() {
   var t = getTitle();

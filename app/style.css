@@ -2,7 +2,7 @@
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 400 500; font-display: swap; src: url("fonts/inter-400.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 600 700; font-display: swap; src: url("fonts/inter-600.woff2") format("woff2"); }
 
-/* Minha Home TV no desenho do Free My TV (MIT): claro de dia, escuro à noite, vidro sem blur.
+/* WebOS Cloud TV no desenho do Free My TV (MIT): claro de dia, escuro à noite, vidro sem blur.
    Fluidez: só transform e opacity animam; nada muda de tamanho com o foco. */
 
 :root {

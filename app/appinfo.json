@@ -1,10 +1,10 @@
 {
   "id": "com.meu.hometv",
   "version": "1.0.0",
-  "vendor": "MeuProjeto",
+  "vendor": "WebOS Cloud TV",
   "type": "web",
   "main": "index.html",
-  "title": "Minha Home TV",
+  "title": "WebOS Cloud TV",
   "icon": "assets/icon.png",
   "largeIcon": "assets/largeIcon.png",
   "bgColor": "#0b0f17",

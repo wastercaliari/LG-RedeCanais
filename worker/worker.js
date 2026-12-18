@@ -3,7 +3,7 @@
 // Nao le nem valida o conteudo (o plano gratis limita a 10 ms de CPU); quem valida e o Actions (catalog/inbox_to_jsonl.py).
 //
 // Variaveis do Worker (Settings > Variables):  UPDATE_KEY (segredo combinado com o app), GITHUB_TOKEN (segredo),
-//                                              GITHUB_REPO  (texto: dono/repositorio, ex. wastercaliari/LG-RedeCanais)
+//                                              GITHUB_REPO  (texto: dono/repositorio, ex. wastercaliari/webos-cloud-tv)
 // shortcut: limite de 3 MB por envio e um envio a cada 10 min por instancia; troque por KV/limite do Cloudflare se precisar de mais.
 
 const MAX_BODY = 3 * 1024 * 1024;

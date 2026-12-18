@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Envia e instala meu-webos-home na TV LG via SSH (porta 9922) usando a chave ja salva."""
+"""Envia e instala WebOS Cloud TV na TV LG via SSH (porta 9922) usando a chave ja salva."""
 import json
 import os
 import subprocess

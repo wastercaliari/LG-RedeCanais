@@ -1,6 +1,6 @@
 <div align="center">
 
-# Minha Home TV (LG webOS)
+# WebOS Cloud TV (LG webOS)
 
 **Tela inicial personalizada para Smart TVs LG com catálogo próprio, capas do TMDB, busca instantânea e atalhos para os seus aplicativos — 100% controlada pelo controle remoto.**
 
@@ -19,14 +19,14 @@
 > Navegação fluida por setas entre os **3 destaques**, **Meus aplicativos**, a **gaveta inferior** (Entradas HDMI, Atalhos, Previsão do tempo e Cripto) e troca automática entre tema escuro à noite e claro de dia.
 
 <p align="center">
-  <img src="docs/demo-home.gif" alt="Tela inicial, gaveta e temas do Minha Home TV" width="900" />
+  <img src="docs/demo-home.gif" alt="Tela inicial, gaveta e temas do WebOS Cloud TV" width="900" />
 </p>
 
 ### Catálogo, Filtros e Detalhes
 > Abas por categoria (*Filmes, Séries, Novelas, Animes, Desenhos, Doramas* e *Minha lista*), grade paginada sob demanda, filtros por gênero/ordenação e modal de detalhes com sinopse, episódios e botões de reprodução.
 
 <p align="center">
-  <img src="docs/demo-catalogo.gif" alt="Catálogo, filtros e modal de episódios do Minha Home TV" width="900" />
+  <img src="docs/demo-catalogo.gif" alt="Catálogo, filtros e modal de episódios do WebOS Cloud TV" width="900" />
 </p>
 
 ---

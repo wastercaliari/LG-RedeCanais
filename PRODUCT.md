@@ -27,7 +27,7 @@ App web empacotado (.ipk) para webOS, navegador da TV baseado em Chrome 132. Nav
 - Indefinido: público e modelo de distribuição do app.
 
 ## Brand Commitments
-Nome "Minha Home TV". Idioma: português do Brasil. Sem identidade visual de marca fixa; o desenho partiu de um protótipo do Google Stitch e foi limpo com o unslop.
+Nome "WebOS Cloud TV". Idioma: português do Brasil. Sem identidade visual de marca fixa; o desenho partiu de um protótipo do Google Stitch e foi limpo com o unslop.
 
 ## Evidence on Hand
 Catálogo real (23.957 títulos) e capas reais do TMDB; sem depoimentos nem métricas. Não inventar números de uso.
